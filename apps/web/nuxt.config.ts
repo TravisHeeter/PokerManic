@@ -11,6 +11,9 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
+    public: {
+      buildCommit: process.env.RAILWAY_GIT_COMMIT_SHA ?? '',
+    },
     apiBaseUrl: process.env.NEST_API_BASE_URL ?? 'http://localhost:4000',
   },
 });
