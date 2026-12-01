@@ -540,6 +540,11 @@ function importSave() {
   }
 }
 
+const runtimeConfig = useRuntimeConfig();
+const buildCommit = computed(() => {
+  const sha = runtimeConfig.public.buildCommit;
+  return /^[a-f0-9]{40}$/i.test(sha) ? sha : '';
+});
 const { data: health, error, status, refresh } = await useFetch('/api/health');
 </script>
 
@@ -551,6 +556,9 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
           <h1 class="text-5xl font-bold tracking-tight md:text-6xl">PokerManic</h1>
           <p class="text-lg text-muted">
             A poker-based roguelite in development
+          </p>
+          <p class="text-xs text-muted font-mono">
+            Build: <a v-if="buildCommit" :href="`https://github.com/TravisHeeter/PokerManic/commit/${buildCommit}`" :title="buildCommit" target="_blank" rel="noopener noreferrer" class="underline">{{ buildCommit.slice(0, 7) }}</a><span v-else>unknown</span>
           </p>
         </div>
       </header>
