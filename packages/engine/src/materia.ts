@@ -1,4 +1,5 @@
 import type { Card } from '@pokermanic/contracts';
+import { listEligiblePokerHands, type ScoringOption } from './choices.js';
 
 export type MateriaKind = 'fire' | 'ice' | 'lightning' | 'rank' | 'hand' | 'suits' | 'fortune' | 'prestige';
 export interface MateriaGem { id: number; kind: MateriaKind; xp: number }
@@ -20,7 +21,7 @@ export const MATERIA_KINDS: Readonly<Record<MateriaKind, {
   ice: { name: 'Ice', color: 'green', maxLevel: 4, icon: 'i-lucide-snowflake', description: 'Freezes a card in your hand. Higher levels can copy magical bonuses to other cards.' },
   lightning: { name: 'Lightning', color: 'green', maxLevel: 3, icon: 'i-lucide-zap', description: 'Adds bonus Multiplier to the target card when it scores.' },
   rank: { name: 'Rank', color: 'blue', maxLevel: 3, icon: 'i-lucide-list-ordered', description: 'When linked, spreads spells to matching ranks and additional ranks as it levels up.' },
-  hand: { name: 'Hand', color: 'blue', maxLevel: 3, icon: 'i-lucide-hand', description: 'Support for spells affecting poker-hand formations (effect coming soon).' },
+  hand: { name: 'Hand', color: 'blue', maxLevel: 3, icon: 'i-lucide-hand', description: 'Spreads Fire and Lightning to a qualifying formation containing the target: up to 3 cards at level 1, 5 at level 2, and all contributing cards (including combined formations) at level 3.' },
   suits: { name: 'Suits', color: 'blue', maxLevel: 3, icon: 'i-lucide-clover', description: 'When linked, spreads spells to matching suits and additional suits as it levels up.' },
   fortune: { name: 'Fortune', color: 'purple', maxLevel: 5, icon: 'i-lucide-sparkles', description: 'When equipped, improves the chances of finding Lightning Materia in discovery rewards.' },
   prestige: { name: 'Prestige', color: 'purple', maxLevel: 4, icon: 'i-lucide-crown', description: 'When equipped, earns bonus Prestige chips on transcendence: +1 chip per Materia level.' },
@@ -105,6 +106,36 @@ export function spellCost(kind: 'fire'|'ice'|'lightning', level: number, tier: n
   const base = kind === 'fire' ? [10,20,40] : kind === 'lightning' ? [20,40,80] : [15,30,50,70];
   return Math.max(1, Math.ceil((base[tier-1] ?? 10) / 2 ** (level-tier)));
 }
+/** Select the highest-scoring eligible formation containing the target.
+ * Evaluate groups of at most eight cards, matching the scoring engine limit.
+ * Ties prefer more contributing cards, then retain deterministic hand order.
+ */
+function handSupportTargets(hand: readonly Card[], target: number, level: number): number[] {
+  let best: { option: ScoringOption; indices: number[] } | undefined;
+  const others = hand.map((_, i) => i).filter(i => i !== target);
+  const groupSize = Math.min(7, others.length);
+  function visit(start: number, chosen: number[]): void {
+    if (chosen.length === groupSize) {
+      const group = [target, ...chosen];
+      for (const option of listEligiblePokerHands(group.map(i => hand[i]!))) {
+        if (!option.scoringCardIndices.includes(0) || (level < 3 && option.category === 'combination')) continue;
+        const indices = option.scoringCardIndices.map(i => group[i]!);
+        if (!best || option.score > best.option.score ||
+          (option.score === best.option.score && indices.length > best.indices.length)) {
+          best = { option, indices };
+        }
+      }
+      return;
+    }
+    for (let i = start; i <= others.length - (groupSize - chosen.length); i++) {
+      visit(i + 1, [...chosen, others[i]!]);
+    }
+  }
+  visit(0, []);
+  const limit = level === 1 ? 3 : level === 2 ? 5 : 8;
+  return [target, ...(best?.indices ?? []).filter(i => i !== target)].slice(0, limit);
+}
+
 export function castMateria(state: Readonly<MateriaState>, hand: readonly Card[], id: number, tier: number, targetIndex: number, linkedPairs: readonly number[] = [], visibleOrder?: readonly number[], fireValues: readonly number[] = DEFAULT_FIRE_VALUES): MateriaState {
   if (targetIndex < 0 || targetIndex >= hand.length || !Number.isInteger(targetIndex)) throw new RangeError('Choose a card in hand.');
   const slot = state.equipped.indexOf(id);
@@ -134,6 +165,9 @@ export function castMateria(state: Readonly<MateriaState>, hand: readonly Card[]
     const suits = [...new Set(hand.map(card => card.suit))].filter(suit => suit !== selected.suit);
     const affected = new Set([selected.suit,...suits.slice(0,materiaLevel(support)-1)]);
     hand.forEach((card,i) => { if (affected.has(card.suit)) targetIndices.add(i); });
+  }
+  if (support?.kind === 'hand' && (kind === 'fire' || kind === 'lightning')) {
+    for (const i of handSupportTargets(hand, targetIndex, materiaLevel(support))) targetIndices.add(i);
   }
   if (kind === 'fire' || kind === 'lightning') for (const i of targetIndices) {
     const affectedKey = materiaKey(hand[i]!);
