@@ -213,7 +213,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
                 {{ materiaLevel(slot.gem) }}
               </span>
             </UButton>
-            <span v-if="castingId === slot.gem.id" role="status" class="px-2 text-xs font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
+            <span v-if="castingId === slot.gem.id" role="status" class="flex items-center px-2 text-[18px] font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
             <template v-else-if="armed?.id === slot.gem.id">
                 <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
               <UButton v-if="canConfirm" data-spell-cast size="xs" class="animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.8)]" @click="emit('confirm')">Cast</UButton>
