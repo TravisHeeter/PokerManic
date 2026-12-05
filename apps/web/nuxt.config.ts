@@ -1,3 +1,15 @@
+import { execFileSync } from 'node:child_process';
+
+function resolveBuildCommit(): string {
+  const railwayCommit = process.env.RAILWAY_GIT_COMMIT_SHA?.trim();
+  if (railwayCommit) return railwayCommit;
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-11',
   modules: ['@nuxt/ui'],
@@ -12,7 +24,7 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      buildCommit: process.env.RAILWAY_GIT_COMMIT_SHA ?? '',
+      buildCommit: resolveBuildCommit(),
     },
     apiBaseUrl: process.env.NEST_API_BASE_URL ?? 'http://localhost:4000',
   },
