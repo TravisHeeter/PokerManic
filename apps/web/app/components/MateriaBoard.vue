@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { MATERIA_KINDS, materiaLevel, spellCost, fireValue, lightningValue, type MateriaState } from '@pokermanic/engine';
-const props = defineProps<{ materia: MateriaState; links: number[]; targetReady: boolean; phase: string; fireValues?: readonly number[]; activeSpell?: { id: number; tier: number } | null }>();
-const emit = defineEmits<{ equip: [id: number, slot: number]; 'show-info': [id: number]; cast: [id: number, tier: number]; 'drop-cast': [id: number, tier: number, index: number]; 'spell-selected': [spell: { id: number; tier: number } | null]; 'target-preview': [index: number | null] }>();
+const props = defineProps<{ materia: MateriaState; links: number[]; targetReady: boolean; castingId?: number | null; canConfirm?: boolean; phase: string; fireValues?: readonly number[]; activeSpell?: { id: number; tier: number } | null }>();
+const emit = defineEmits<{ confirm: []; equip: [id: number, slot: number]; 'show-info': [id: number]; cast: [id: number, tier: number]; 'drop-cast': [id: number, tier: number, index: number]; 'spell-selected': [spell: { id: number; tier: number } | null]; 'target-preview': [index: number | null] }>();
 
 const board = ref<HTMLElement | null>(null);
 const swapSlot = ref<number | null>(null);
@@ -15,6 +15,7 @@ function cancelHold() {
   holdStart = null;
 }
 function openSwap(slot: number) {
+  if (props.castingId != null) return;
   cancelTouch();
   opened.value = null;
   swapSlot.value = slot;
@@ -54,11 +55,12 @@ const armed = ref<{ id: number; tier: number } | null>(null);
 watch(armed, value => emit('spell-selected', value));
 watch(() => props.activeSpell, value => { if (!value && armed.value) armed.value = null; });
 function chooseSpell(id: number, tier: number) {
+  if (props.castingId != null) return;
   armed.value = { id, tier };
   opened.value = null;
 }
 function dragTier(id: number): number | null {
-  if (armed.value?.id !== id) return null;
+  if (props.castingId != null || armed.value?.id !== id) return null;
   const gem = props.materia.collection.find(item => item.id === id);
   if (!gem || !castable(gem.kind) || props.phase !== 'playing') return null;
   const tier = armed.value.tier;
@@ -100,6 +102,8 @@ function moveTouch(event: PointerEvent) {
 }
 function openGem(id: number) {
   if (suppressClick) { suppressClick = false; return; }
+  if (props.castingId != null || armed.value?.id === id) return;
+  if (armed.value) armed.value = null;
   swapSlot.value = null;
   opened.value = opened.value === id ? null : id;
 }
@@ -167,7 +171,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
 })));
 </script>
 <template>
-  <section ref="board" @keydown.esc="swapSlot = null; opened = null" data-testid="materia-board" aria-label="Equipped Materia" class="rounded-xl border border-default bg-elevated/40 p-3 space-y-2">
+  <section ref="board" @keydown.esc="swapSlot = null; opened = null; armed = null" data-testid="materia-board" aria-label="Equipped Materia" class="rounded-xl border border-default bg-elevated/40 p-3 space-y-2">
     <div class="flex items-center justify-between gap-2">
       <h3 class="text-sm font-semibold">Materia Board</h3>
       <span class="text-sm font-semibold text-sky-300">MP {{ materia.mp }} / 50</span>
@@ -176,9 +180,11 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
       <template v-for="(slot,i) in slots" :key="slot.index">
         <div v-if="i > 0" :class="links.includes(Math.floor((i-1)/2)) && i % 2 === 1 ? 'bg-amber-400 h-1 w-6 rounded' : 'bg-muted h-px w-3'" aria-hidden="true" />
         <div class="flex flex-col items-center gap-1">
-          <div v-if="slot.gem" class="relative">
+          <div v-if="slot.gem" class="relative inline-flex items-center rounded-full" :class="opened === slot.gem.id || armed?.id === slot.gem.id || castingId === slot.gem.id ? 'border border-amber-400 bg-slate-900 pr-1 gap-1' : ''">
             <button type="button" class="select-none relative flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-inner cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
               :aria-label="MATERIA_KINDS[slot.gem.kind].name + ', level ' + materiaLevel(slot.gem) + '. ' + MATERIA_KINDS[slot.gem.kind].description"
+              :disabled="castingId != null"
+              :aria-disabled="armed?.id === slot.gem.id || opened === slot.gem.id"
               :draggable="dragTier(slot.gem.id) !== null && phase === 'playing'"
               :data-materia-source="slot.gem.id"
               :data-spell-armed="dragTier(slot.gem.id) !== null ? 'true' : undefined"
@@ -198,7 +204,6 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
                 {{ materiaLevel(slot.gem) }}
               </span>
             </button>
-            <span v-if="dragTier(slot.gem.id) !== null" class="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded bg-amber-300 px-1 text-[10px] font-bold text-slate-950"> {{ ['I','II','III','IV'][(dragTier(slot.gem.id) ?? 1)-1] }} </span>
             <div v-if="swapSlot === slot.index" role="dialog" aria-label="Swap Materia"
               data-testid="materia-swap-popover"
               class="absolute bottom-full left-0 z-[100] mb-2 w-56 max-w-[calc(100vw-2rem)] space-y-1 rounded-lg border border-default bg-elevated p-2 shadow-xl">
@@ -212,26 +217,23 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
               <p v-if="!swappable.length" class="text-xs text-muted">No unequipped Materia available to swap.</p>
               <UButton size="xs" block color="neutral" variant="ghost" @click="swapSlot = null">Close</UButton>
             </div>
-            <div v-if="opened === slot.gem.id" role="menu" :aria-label="MATERIA_KINDS[slot.gem.kind].name + ' spells'"
-              class="absolute bottom-full left-0 z-[100] mb-2 w-52 space-y-1 rounded-lg border border-default bg-elevated p-2 shadow-xl">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-xs font-semibold">{{ MATERIA_KINDS[slot.gem.kind].name }} spells</p>
-                <span class="text-xs font-bold text-sky-300">{{ materia.mp }} MP available</span>
-              </div>
+            <span v-if="castingId === slot.gem.id" role="status" class="px-2 text-xs font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
+            <template v-else-if="armed?.id === slot.gem.id">
+              <span class="rounded-full bg-amber-300 px-3 py-2 text-xs font-bold text-slate-950" :title="spellLabel(slot.gem.kind, armed.tier)">{{ armed.tier }}</span>
+              <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
+              <UButton v-if="canConfirm" size="xs" class="animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.8)]" @click="emit('confirm')">Cast</UButton>
+            </template>
+            <template v-else-if="opened === slot.gem.id">
               <template v-if="castable(slot.gem.kind)">
-                <UButton v-for="tier in materiaLevel(slot.gem)" :key="tier" size="xs" block
+                <UButton v-for="tier in materiaLevel(slot.gem)" :key="tier" size="xs" color="neutral" variant="outline"
+                  :title="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
+                  :aria-label="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
                   :disabled="phase !== 'playing' || materia.mp < cost(slot.gem.kind, materiaLevel(slot.gem), tier)"
-                   :variant="dragTier(slot.gem.id) === tier ? 'solid' : 'outline'"
-                  :class="materia.mp < cost(slot.gem.kind, materiaLevel(slot.gem), tier) ? 'opacity-40 grayscale cursor-not-allowed' : ''"
-                  @click="chooseSpell(slot.gem.id, tier)">
-                  {{ spellLabel(slot.gem.kind, tier) }} · {{ cost(slot.gem.kind, materiaLevel(slot.gem), tier) }} MP
-                </UButton>
-                <p class="text-xs text-muted">Choose a spell, then preview a card or drag this Materia onto it.</p>
+                  @click="chooseSpell(slot.gem.id, tier)">{{ tier }}</UButton>
               </template>
-              <p v-else class="text-xs text-muted">This Materia has no direct spell.</p>
-              <UButton size="xs" color="neutral" variant="outline" block @click="emit('show-info', slot.gem.id); opened = null">More</UButton>
-              <UButton size="xs" color="neutral" variant="ghost" block @click="opened = null">Close</UButton>
-            </div>
+              <UButton size="xs" color="neutral" variant="ghost" @click="emit('show-info', slot.gem.id); opened = null">More</UButton>
+              <UButton v-if="!castable(slot.gem.kind)" size="xs" color="neutral" variant="ghost" @click="opened = null">Close</UButton>
+            </template>
           </div>
           <div v-else class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-default bg-muted/20 text-muted" :aria-label="'Empty Materia slot ' + (i+1)">+</div>
           <span v-if="slot.gem && materia.castThisRound.includes(slot.gem.id)" class="text-[10px] text-amber-300">Cast ×{{ materia.castThisRound.filter(id => id === slot.gem?.id).length }}</span>
