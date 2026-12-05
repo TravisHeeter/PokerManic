@@ -597,7 +597,7 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
             <RoundStatus :run="run" :hand="hand" :remaining-deck="remainingDeck"
               @restart-run="restartRun" />
 
-            <MateriaBoard :fire-values="fireValues" :materia="run.materia ?? createMateriaState()" :links="profile.materiaLinks ?? []" @show-info="selectedMateriaInfoId = $event"
+            <MateriaBoard :active-spell="armedSpell" :fire-values="fireValues" :materia="run.materia ?? createMateriaState()" :links="profile.materiaLinks ?? []" @show-info="selectedMateriaInfoId = $event"
               :target-ready="selectedIndexes.length === 1" :phase="run.phase"
               @equip="equipGem" @cast="castSpell" @drop-cast="castSpellOnCard" @spell-selected="selectSpell" @target-preview="hoveredSpellTarget = $event" />
 
