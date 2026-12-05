@@ -282,6 +282,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
 .pm-materia-group :deep(button[data-spell-tier]) { font-size: 1.125rem; font-weight: 700; }
 .pm-materia-group :deep(button[data-spell-cast]) { font-size: 18px; }
 .pm-materia-group :deep(button:disabled) { cursor: not-allowed; }
+.pm-materia-group :deep(button[data-spell-tier]:disabled) { color: #94a3b8; background-color: rgb(148 163 184 / 0.12); opacity: 0.65; filter: grayscale(0.65); }
 .pm-materia-group :deep(button:first-child) { position: relative; z-index: 20; border-start-start-radius: 9999px; border-end-start-radius: 9999px; }
 .pm-materia-group :deep(button:last-child) { border-start-end-radius: 9999px; border-end-end-radius: 9999px; }
 .pm-materia-group :deep(button + button) { border-inline-start: 1px solid rgb(255 255 255 / 0.15); }
