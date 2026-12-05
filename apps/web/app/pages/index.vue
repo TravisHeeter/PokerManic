@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { GAME_SAVE_STORAGE_KEY, formatGameSave, parseGameSave } from '@pokermanic/contracts';
 import type { GameSaveV1, SavedProfile } from '@pokermanic/contracts';
 import { isSuitPaletteId, suitPaletteColors, type SuitPaletteId } from '~/utils/suitPalettes';
@@ -116,12 +116,14 @@ const spellPreview = computed(() => {
       sortHandForDisplay(hand.value, sortMode.value).map(entry => entry.originalIndex), fireValues.value);
   } catch { return null; }
 });
+const castingMateriaId = ref<number | null>(null);
+let castingTimer: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(castingTimer));
 function confirmSpell() {
   const spell = armedSpell.value;
-  const index = spellTarget.value;
-  if (!spell || index === null || !spellPreview.value) return;
+  const index = pinnedSpellTarget.value;
+  if (castingMateriaId.value !== null || !spell || index === null || !spellPreview.value) return;
   castSpellOnCard(spell.id, spell.tier, index);
-  selectSpell(null);
 }
 watch(hand, () => selectSpell(null));
 watch(inRound, active => { if (!active) selectSpell(null); });
@@ -389,7 +391,7 @@ function unequipGem(slot: number) {
   run.value = { ...run.value, materia: unequipMateria(run.value.materia ?? createMateriaState(),slot) };
 }
 function castSpellOnCard(id: number, tier: number, index: number) {
-  if (!inRound.value || !Number.isInteger(index) || index < 0 || index >= run.value.hand.length) return;
+  if (castingMateriaId.value !== null || !inRound.value || !Number.isInteger(index) || index < 0 || index >= run.value.hand.length) return;
   try {
     run.value = { ...run.value, materia: castMateria(
       run.value.materia ?? createMateriaState(), run.value.hand, id, tier, index,
@@ -399,6 +401,9 @@ function castSpellOnCard(id: number, tier: number, index: number) {
     ) };
     scoredHand.value = null;
     lastAction.value = 'Spell cast on target card! Chips, Mult and hand preview updated.';
+    castingMateriaId.value = id;
+    selectSpell(null);
+    castingTimer = setTimeout(() => { castingMateriaId.value = null; }, 1500);
   } catch (error) {
     lastAction.value = error instanceof Error ? error.message : 'Spell failed.';
   }
@@ -602,7 +607,7 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
             <RoundStatus :run="run" :hand="hand" :remaining-deck="remainingDeck"
               @restart-run="restartRun" />
 
-            <MateriaBoard :active-spell="armedSpell" :fire-values="fireValues" :materia="run.materia ?? createMateriaState()" :links="profile.materiaLinks ?? []" @show-info="selectedMateriaInfoId = $event"
+            <MateriaBoard :active-spell="armedSpell" :casting-id="castingMateriaId" :can-confirm="pinnedSpellTarget !== null && !!spellPreview" @confirm="confirmSpell" :fire-values="fireValues" :materia="run.materia ?? createMateriaState()" :links="profile.materiaLinks ?? []" @show-info="selectedMateriaInfoId = $event"
               :target-ready="selectedIndexes.length === 1" :phase="run.phase"
               @equip="equipGem" @cast="castSpell" @drop-cast="castSpellOnCard" @spell-selected="selectSpell" @target-preview="hoveredSpellTarget = $event" />
 
@@ -619,12 +624,6 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
               v-model:sort-mode="sortMode" 
               @toggle-card="toggleCard" @materia-drop="castSpellOnCard" />
 
-            <div v-if="armedSpell" class="flex flex-wrap items-center gap-2" aria-live="polite">
-              <span v-if="spellPreview" class="text-sm">{{ spellPreview.cost }} MP · {{ spellPreview.targets.length }} target(s)</span>
-              <span v-else class="text-sm">Choose a valid spell target.</span>
-              <UButton :disabled="!spellPreview" @click="confirmSpell">Cast</UButton>
-              <UButton color="neutral" variant="outline" @click="selectSpell(null)">Cancel</UButton>
-            </div>
             <HandActions
               :preview="preview"
               :in-round="inRound"
