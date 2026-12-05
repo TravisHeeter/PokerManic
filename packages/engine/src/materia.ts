@@ -136,7 +136,7 @@ function handSupportTargets(hand: readonly Card[], target: number, level: number
   return [target, ...(best?.indices ?? []).filter(i => i !== target)].slice(0, limit);
 }
 
-export function castMateria(state: Readonly<MateriaState>, hand: readonly Card[], id: number, tier: number, targetIndex: number, linkedPairs: readonly number[] = [], visibleOrder?: readonly number[], fireValues: readonly number[] = DEFAULT_FIRE_VALUES): MateriaState {
+function resolveMateriaCast(state: Readonly<MateriaState>, hand: readonly Card[], id: number, tier: number, targetIndex: number, linkedPairs: readonly number[] = [], visibleOrder?: readonly number[], fireValues: readonly number[] = DEFAULT_FIRE_VALUES): { effects: Record<string, CardMagic>; cost: number } {
   if (targetIndex < 0 || targetIndex >= hand.length || !Number.isInteger(targetIndex)) throw new RangeError('Choose a card in hand.');
   const slot = state.equipped.indexOf(id);
   const gem = state.collection.find(g => g.id === id);
@@ -190,6 +190,33 @@ export function castMateria(state: Readonly<MateriaState>, hand: readonly Card[]
       effects[recipient] = { ...old, chips:old.chips + existing.chips, mult:old.mult + existing.mult, persistent: true };
     }
   }
+  return { effects, cost };
+}
+export interface SpellPreviewTarget {
+  index: number;
+  primary: boolean;
+  chips: number;
+  mult: number;
+  frozen: boolean;
+  persistent: boolean;
+}
+export function previewMateriaCast(state: Readonly<MateriaState>, hand: readonly Card[], id: number, tier: number, targetIndex: number, linkedPairs: readonly number[] = [], visibleOrder?: readonly number[], fireValues: readonly number[] = DEFAULT_FIRE_VALUES): { cost: number; targets: SpellPreviewTarget[] } {
+  const { effects, cost } = resolveMateriaCast(state, hand, id, tier, targetIndex, linkedPairs, visibleOrder, fireValues);
+  const targets = hand.flatMap((card, index) => {
+    const key = materiaKey(card);
+    const before = state.effects[key];
+    const after = effects[key];
+    const chips = (after?.chips ?? 0) - (before?.chips ?? 0);
+    const mult = (after?.mult ?? 0) - (before?.mult ?? 0);
+    const frozen = !!after?.frozen && !before?.frozen;
+    const persistent = !!after?.persistent && !before?.persistent;
+    return index === targetIndex || chips || mult || frozen || persistent
+      ? [{ index, primary: index === targetIndex, chips, mult, frozen, persistent }] : [];
+  });
+  return { cost, targets };
+}
+export function castMateria(state: Readonly<MateriaState>, hand: readonly Card[], id: number, tier: number, targetIndex: number, linkedPairs: readonly number[] = [], visibleOrder?: readonly number[], fireValues: readonly number[] = DEFAULT_FIRE_VALUES): MateriaState {
+  const { effects, cost } = resolveMateriaCast(state, hand, id, tier, targetIndex, linkedPairs, visibleOrder, fireValues);
   return { ...state, effects, mp: state.mp-cost, castThisRound: [...state.castThisRound,id] };
 }
 export function breakMateriaFreeze(state: Readonly<MateriaState>, card: Card): MateriaState {
