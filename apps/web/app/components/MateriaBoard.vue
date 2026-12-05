@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, watch, onBeforeUpdate, onUpdated } from 'vue';
 import { MATERIA_KINDS, materiaLevel, spellCost, fireValue, lightningValue, type MateriaState } from '@pokermanic/engine';
 const props = defineProps<{ materia: MateriaState; links: number[]; targetReady: boolean; castingId?: number | null; canConfirm?: boolean; phase: string; fireValues?: readonly number[]; activeSpell?: { id: number; tier: number } | null }>();
 const emit = defineEmits<{ confirm: []; equip: [id: number, slot: number]; 'show-info': [id: number]; cast: [id: number, tier: number]; 'drop-cast': [id: number, tier: number, index: number]; 'spell-selected': [spell: { id: number; tier: number } | null]; 'target-preview': [index: number | null] }>();
@@ -175,6 +175,31 @@ function spellLabel(kind: string, tier: number): string {
   const iceEffects = ['Freeze card', 'Freeze + copy right', 'Freeze + copy neighbors', 'Freeze + copy all'];
   return `Ice ${tier} - ${iceEffects[tier - 1] ?? 'Freeze'}`;
 }
+// Measure intrinsic widths before and after Vue patches the spell controls.
+const groupWidths = new Map<string, number>();
+const groupAnimations = new Map<HTMLElement, Animation>();
+onBeforeUpdate(() => {
+  groupWidths.clear();
+  board.value?.querySelectorAll<HTMLElement>('[data-materia-group]').forEach(group => {
+    groupWidths.set(group.dataset.materiaGroup!, group.getBoundingClientRect().width);
+  });
+});
+onUpdated(() => {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  board.value?.querySelectorAll<HTMLElement>('[data-materia-group]').forEach(group => {
+    const from = groupWidths.get(group.dataset.materiaGroup!);
+    if (from === undefined) return;
+    groupAnimations.get(group)?.cancel();
+    const to = group.getBoundingClientRect().width;
+    if (Math.abs(from - to) < 1) return;
+    const animation = group.animate([{ width: from + 'px' }, { width: to + 'px' }], {
+      duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+    });
+    groupAnimations.set(group, animation);
+    animation.onfinish = () => { if (groupAnimations.get(group) === animation) groupAnimations.delete(group); };
+  });
+});
+onBeforeUnmount(() => groupAnimations.forEach(animation => animation.cancel()));
 const slots = computed(() => props.materia.equipped.map((id,index) => ({
   index, gem: props.materia.collection.find(item => item.id === id)
 })));
@@ -190,7 +215,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
         <div v-if="i > 0" :class="links.includes(Math.floor((i-1)/2)) && i % 2 === 1 ? 'bg-amber-400 h-1 w-6 rounded' : 'bg-muted h-px w-3'" aria-hidden="true" />
         <div class="flex flex-col items-center gap-1">
           <div v-if="slot.gem" class="relative">
-            <UFieldGroup class="pm-materia-group inline-flex items-stretch rounded-full border-2" :class="MATERIA_KINDS[slot.gem.kind].color === 'blue' ? 'border-blue-400 bg-blue-800/50' : MATERIA_KINDS[slot.gem.kind].color === 'purple' ? 'border-purple-400 bg-purple-800/50' : 'border-green-400 bg-green-800/50'">
+            <UFieldGroup :data-materia-group="slot.gem.id" class="pm-materia-group inline-flex items-stretch rounded-full border-2" :class="MATERIA_KINDS[slot.gem.kind].color === 'blue' ? 'border-blue-400 bg-blue-800/50' : MATERIA_KINDS[slot.gem.kind].color === 'purple' ? 'border-purple-400 bg-purple-800/50' : 'border-green-400 bg-green-800/50'">
             <UButton type="button" color="neutral" variant="ghost" class="select-none relative flex h-10 shrink-0 items-center justify-center bg-transparent text-white cursor-pointer" :class="armed?.id === slot.gem.id ? 'min-w-16 gap-2 px-3' : 'w-10'"
               :aria-label="MATERIA_KINDS[slot.gem.kind].name + ', level ' + materiaLevel(slot.gem) + '. ' + MATERIA_KINDS[slot.gem.kind].description"
               :disabled="castingId != null"
@@ -208,12 +233,12 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
               aria-haspopup="dialog"
               @click="openGem(slot.gem.id)">
               <UIcon :name="MATERIA_KINDS[slot.gem.kind].icon" class="h-6 w-6 text-white" aria-hidden="true" />
-              <span v-if="armed?.id === slot.gem.id" class="text-lg font-bold text-amber-300">{{ armed.tier }}</span>
+              <span v-if="armed?.id === slot.gem.id" class="pm-materia-reveal text-lg font-bold text-amber-300">{{ armed.tier }}</span>
               <span class="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-200 px-0.5 text-[10px] font-bold leading-none text-slate-950 shadow ring-1 ring-slate-900" :aria-label="'Level ' + materiaLevel(slot.gem)">
                 {{ materiaLevel(slot.gem) }}
               </span>
             </UButton>
-            <span v-if="castingId === slot.gem.id" role="status" class="flex items-center px-2 text-[18px] font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
+            <span v-if="castingId === slot.gem.id" role="status" class="pm-materia-reveal flex items-center px-2 text-[18px] font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
             <template v-else-if="armed?.id === slot.gem.id">
                 <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
               <UButton v-if="canConfirm" data-spell-cast size="xs" class="animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.8)]" @click="emit('confirm')">Cast</UButton>
@@ -260,4 +285,18 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
 .pm-materia-group :deep(button:first-child) { border-start-start-radius: 9999px; border-end-start-radius: 9999px; }
 .pm-materia-group :deep(button:last-child) { border-start-end-radius: 9999px; border-end-end-radius: 9999px; }
 .pm-materia-group :deep(button + button) { border-inline-start: 1px solid rgb(255 255 255 / 0.15); }
+/* Keep the emblem stable; reveal the changing controls without delaying input. */
+.pm-materia-group { white-space: nowrap; }
+.pm-materia-group :deep(button:not(:first-child)), .pm-materia-reveal {
+  animation: pm-materia-reveal 180ms ease-out both;
+}
+.pm-materia-group :deep(button[data-spell-cast]) { animation: pm-materia-reveal 180ms ease-out both, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.pm-materia-group :deep(button) { transition: background-color 150ms ease, color 150ms ease; }
+@keyframes pm-materia-reveal {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-materia-group :deep(button), .pm-materia-reveal { animation: none !important; transition: none; }
+}
 </style>
