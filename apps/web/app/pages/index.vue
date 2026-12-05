@@ -20,7 +20,7 @@ import {
   createPermanentProgress, startingUpgradeChips,
   transcendReward, transcendRun, PERMANENT_UPGRADES,
   permanentUpgradeCost, buyPermanentUpgrade, isRunUpgradeUnlocked,
-  MATERIA_KINDS, STARTING_MP, MP_PER_ROUND, roundMaxMp, DEFAULT_FIRE_VALUES, XP_LEVELS, materiaLevel, sortHandForDisplay, beginAnotherRun, createMateriaState, reconcileMateriaSlots, completeMateriaRound, claimMateria, equipMateria, unequipMateria, sellMateria, materiaSaleValue, castMateria, breakMateriaFreeze, applyMateriaScore, buyMateriaBoardUpgrade,
+  MATERIA_KINDS, STARTING_MP, MP_PER_ROUND, roundMaxMp, DEFAULT_FIRE_VALUES, XP_LEVELS, materiaLevel, sortHandForDisplay, beginAnotherRun, createMateriaState, reconcileMateriaSlots, completeMateriaRound, claimMateria, equipMateria, unequipMateria, sellMateria, materiaSaleValue, castMateria, previewMateriaCast, breakMateriaFreeze, applyMateriaScore, buyMateriaBoardUpgrade,
 } from '@pokermanic/engine';
 import type { RunState, ScoringOption, RunUpgradeId, RunProgress, HandSortMode, PermanentUpgradeId, MateriaKind, MateriaBoardPurchase } from '@pokermanic/engine';
 
@@ -96,6 +96,34 @@ const hand = computed(() => run.value.hand);
 const remainingDeck = computed(() => run.value.drawPile);
 const inRound = computed(() => run.value.phase === 'playing');
 const selectedIndexes = ref<number[]>([]);
+const armedSpell = ref<{ id: number; tier: number } | null>(null);
+const pinnedSpellTarget = ref<number | null>(null);
+const hoveredSpellTarget = ref<number | null>(null);
+const spellTarget = computed(() => hoveredSpellTarget.value ?? pinnedSpellTarget.value);
+function selectSpell(spell: { id: number; tier: number } | null) {
+  armedSpell.value = spell;
+  pinnedSpellTarget.value = null;
+  hoveredSpellTarget.value = null;
+}
+const spellPreview = computed(() => {
+  const spell = armedSpell.value;
+  const index = spellTarget.value;
+  if (!spell || index === null || !inRound.value) return null;
+  try {
+    return previewMateriaCast(run.value.materia ?? createMateriaState(), hand.value,
+      spell.id, spell.tier, index, profile.value.materiaLinks ?? [],
+      sortHandForDisplay(hand.value, sortMode.value).map(entry => entry.originalIndex), fireValues.value);
+  } catch { return null; }
+});
+function confirmSpell() {
+  const spell = armedSpell.value;
+  const index = spellTarget.value;
+  if (!spell || index === null || !spellPreview.value) return;
+  castSpellOnCard(spell.id, spell.tier, index);
+  selectSpell(null);
+}
+watch(hand, () => selectSpell(null));
+watch(inRound, active => { if (!active) selectSpell(null); });
 const selectedInputIndexes = computed(() => hand.value.flatMap((_, i) =>
   selectedIndexes.value.includes(i) ? [i] : []));
 const selectedCards = computed(() => selectedInputIndexes.value.map((i) => hand.value[i]!));
@@ -151,6 +179,7 @@ function chooseScoringOption(optionId: string) {
 
 function toggleCard(index: number) {
   if (!inRound.value) return;
+  if (armedSpell.value) { pinnedSpellTarget.value = index; return; }
   if (selectedIndexes.value.includes(index)) {
     selectedIndexes.value = selectedIndexes.value.filter((value) => value !== index);
   } else if (selectedIndexes.value.length < Math.max(rules.value.cardsPerPlay, rules.value.maxCardsPerDiscard)) {
@@ -570,9 +599,9 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
 
             <MateriaBoard :fire-values="fireValues" :materia="run.materia ?? createMateriaState()" :links="profile.materiaLinks ?? []" @show-info="selectedMateriaInfoId = $event"
               :target-ready="selectedIndexes.length === 1" :phase="run.phase"
-              @equip="equipGem" @cast="castSpell" @drop-cast="castSpellOnCard" />
+              @equip="equipGem" @cast="castSpell" @drop-cast="castSpellOnCard" @spell-selected="selectSpell" @target-preview="hoveredSpellTarget = $event" />
 
-            <PlayingCardHand :hand="hand" 
+            <PlayingCardHand :hand="hand" :spell-armed="!!armedSpell" :spell-targets="spellPreview?.targets ?? []" @preview-target="hoveredSpellTarget = $event" 
               :card-modifiers="{}" :magic-effects="run.materia?.effects ?? {}" 
               :selected-indexes="selectedIndexes"
               :scoring-card-indexes="scoringCardIndexes"
@@ -585,6 +614,12 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
               v-model:sort-mode="sortMode" 
               @toggle-card="toggleCard" @materia-drop="castSpellOnCard" />
 
+            <div v-if="armedSpell" class="flex flex-wrap items-center gap-2" aria-live="polite">
+              <span v-if="spellPreview" class="text-sm">{{ spellPreview.cost }} MP · {{ spellPreview.targets.length }} target(s)</span>
+              <span v-else class="text-sm">Choose a valid spell target.</span>
+              <UButton :disabled="!spellPreview" @click="confirmSpell">Cast</UButton>
+              <UButton color="neutral" variant="outline" @click="selectSpell(null)">Cancel</UButton>
+            </div>
             <HandActions
               :preview="preview"
               :in-round="inRound"
