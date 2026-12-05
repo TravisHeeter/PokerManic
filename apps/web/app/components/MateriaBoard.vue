@@ -102,7 +102,12 @@ function moveTouch(event: PointerEvent) {
 }
 function openGem(id: number) {
   if (suppressClick) { suppressClick = false; return; }
-  if (props.castingId != null || armed.value?.id === id) return;
+  if (props.castingId != null) return;
+  if (armed.value?.id === id || opened.value === id) {
+    armed.value = null;
+    opened.value = null;
+    return;
+  }
   if (armed.value) armed.value = null;
   swapSlot.value = null;
   opened.value = opened.value === id ? null : id;
@@ -180,15 +185,14 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
       <template v-for="(slot,i) in slots" :key="slot.index">
         <div v-if="i > 0" :class="links.includes(Math.floor((i-1)/2)) && i % 2 === 1 ? 'bg-amber-400 h-1 w-6 rounded' : 'bg-muted h-px w-3'" aria-hidden="true" />
         <div class="flex flex-col items-center gap-1">
-          <div v-if="slot.gem" class="relative inline-flex items-center rounded-full" :class="opened === slot.gem.id || armed?.id === slot.gem.id || castingId === slot.gem.id ? ['border-2 pr-1 gap-1', MATERIA_KINDS[slot.gem.kind].color === 'blue' ? 'border-blue-400 bg-blue-800/50' : MATERIA_KINDS[slot.gem.kind].color === 'purple' ? 'border-purple-400 bg-purple-800/50' : 'border-green-400 bg-green-800/50'] : ''">
-            <button type="button" class="select-none relative flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-inner cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          <div v-if="slot.gem" class="relative">
+            <UFieldGroup class="pm-materia-group inline-flex items-stretch rounded-full border-2" :class="MATERIA_KINDS[slot.gem.kind].color === 'blue' ? 'border-blue-400 bg-blue-800/50' : MATERIA_KINDS[slot.gem.kind].color === 'purple' ? 'border-purple-400 bg-purple-800/50' : 'border-green-400 bg-green-800/50'">
+            <UButton type="button" color="neutral" variant="ghost" class="select-none relative flex h-10 w-10 shrink-0 items-center justify-center bg-transparent text-white cursor-pointer"
               :aria-label="MATERIA_KINDS[slot.gem.kind].name + ', level ' + materiaLevel(slot.gem) + '. ' + MATERIA_KINDS[slot.gem.kind].description"
               :disabled="castingId != null"
-              :aria-disabled="armed?.id === slot.gem.id || opened === slot.gem.id"
               :draggable="dragTier(slot.gem.id) !== null && phase === 'playing'"
               :data-materia-source="slot.gem.id"
               :data-spell-armed="dragTier(slot.gem.id) !== null ? 'true' : undefined"
-              :class="[MATERIA_KINDS[slot.gem.kind].color === 'blue' ? 'bg-blue-800 border-blue-400' : MATERIA_KINDS[slot.gem.kind].color === 'purple' ? 'bg-purple-800 border-purple-400' : 'bg-green-800 border-green-400', dragTier(slot.gem.id) !== null ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-slate-900' : '']"
               @dragend="endDrag"
               @dragstart="startDrag($event, slot.gem.id)"
               :style="dragTier(slot.gem.id) !== null ? { touchAction: 'none' } : undefined"
@@ -203,7 +207,25 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
               <span class="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-200 px-0.5 text-[10px] font-bold leading-none text-slate-950 shadow ring-1 ring-slate-900" :aria-label="'Level ' + materiaLevel(slot.gem)">
                 {{ materiaLevel(slot.gem) }}
               </span>
-            </button>
+            </UButton>
+            <span v-if="castingId === slot.gem.id" role="status" class="px-2 text-xs font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
+            <template v-else-if="armed?.id === slot.gem.id">
+              <UButton size="xs" color="neutral" variant="ghost" class="bg-amber-300 text-slate-950 font-bold" :title="spellLabel(slot.gem.kind, armed.tier)" @click="armed = null">{{ armed.tier }}</UButton>
+              <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
+              <UButton v-if="canConfirm" size="xs" class="animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.8)]" @click="emit('confirm')">Cast</UButton>
+            </template>
+            <template v-else-if="opened === slot.gem.id">
+              <template v-if="castable(slot.gem.kind)">
+                <UButton v-for="tier in materiaLevel(slot.gem)" :key="tier" size="xs" color="neutral" variant="ghost"
+                  :title="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
+                  :aria-label="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
+                  :disabled="phase !== 'playing' || materia.mp < cost(slot.gem.kind, materiaLevel(slot.gem), tier)"
+                  @click="chooseSpell(slot.gem.id, tier)">{{ tier }}</UButton>
+              </template>
+              <UButton size="xs" color="neutral" variant="ghost" @click="emit('show-info', slot.gem.id); opened = null">More</UButton>
+              <UButton v-if="!castable(slot.gem.kind)" size="xs" color="neutral" variant="ghost" @click="opened = null">Close</UButton>
+            </template>
+            </UFieldGroup>
             <div v-if="swapSlot === slot.index" role="dialog" aria-label="Swap Materia"
               data-testid="materia-swap-popover"
               class="absolute bottom-full left-0 z-[100] mb-2 w-56 max-w-[calc(100vw-2rem)] space-y-1 rounded-lg border border-default bg-elevated p-2 shadow-xl">
@@ -217,23 +239,6 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
               <p v-if="!swappable.length" class="text-xs text-muted">No unequipped Materia available to swap.</p>
               <UButton size="xs" block color="neutral" variant="ghost" @click="swapSlot = null">Close</UButton>
             </div>
-            <span v-if="castingId === slot.gem.id" role="status" class="px-2 text-xs font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
-            <template v-else-if="armed?.id === slot.gem.id">
-              <span class="rounded-full bg-amber-300 px-3 py-2 text-xs font-bold text-slate-950" :title="spellLabel(slot.gem.kind, armed.tier)">{{ armed.tier }}</span>
-              <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
-              <UButton v-if="canConfirm" size="xs" class="animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.8)]" @click="emit('confirm')">Cast</UButton>
-            </template>
-            <template v-else-if="opened === slot.gem.id">
-              <template v-if="castable(slot.gem.kind)">
-                <UButton v-for="tier in materiaLevel(slot.gem)" :key="tier" size="xs" color="neutral" variant="outline"
-                  :title="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
-                  :aria-label="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
-                  :disabled="phase !== 'playing' || materia.mp < cost(slot.gem.kind, materiaLevel(slot.gem), tier)"
-                  @click="chooseSpell(slot.gem.id, tier)">{{ tier }}</UButton>
-              </template>
-              <UButton size="xs" color="neutral" variant="ghost" @click="emit('show-info', slot.gem.id); opened = null">More</UButton>
-              <UButton v-if="!castable(slot.gem.kind)" size="xs" color="neutral" variant="ghost" @click="opened = null">Close</UButton>
-            </template>
           </div>
           <div v-else class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-default bg-muted/20 text-muted" :aria-label="'Empty Materia slot ' + (i+1)">+</div>
           <span v-if="slot.gem && materia.castThisRound.includes(slot.gem.id)" class="text-[10px] text-amber-300">Cast ×{{ materia.castThisRound.filter(id => id === slot.gem?.id).length }}</span>
@@ -242,3 +247,10 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
     </div>
   </section>
 </template>
+
+<style scoped>
+.pm-materia-group :deep(button) { border-radius: 0; box-shadow: none; }
+.pm-materia-group :deep(button:first-child) { border-start-start-radius: 9999px; border-end-start-radius: 9999px; }
+.pm-materia-group :deep(button:last-child) { border-start-end-radius: 9999px; border-end-end-radius: 9999px; }
+.pm-materia-group :deep(button + button) { border-inline-start: 1px solid rgb(255 255 255 / 0.15); }
+</style>
