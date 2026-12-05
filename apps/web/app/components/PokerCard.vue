@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { Card, CardSuit } from '@pokermanic/contracts';
-import { cardIdentity, type CardModifier } from '@pokermanic/engine';
+import { cardIdentity, type CardModifier, type SpellPreviewTarget } from '@pokermanic/engine';
 
 const props = withDefaults(defineProps<{
   card: Card;
@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
   materiaDropEnabled?: boolean;
   customColor?: string;
   magicEffect?: { chips: number; mult: number; frozen: boolean } | null;
+  spellPreview?: SpellPreviewTarget;
   modifier?: CardModifier | null;
 }>(), {
   variant: 'hand',
@@ -74,6 +75,7 @@ const title = computed(() => `${props.card.rank} of ${props.card.suit}`);
     "
     :data-testid="variant === 'hand' ? 'playing-card' : `preview-ace-${card.suit}`"
     :data-suit="card.suit"
+    :data-spell-preview="spellPreview ? (spellPreview.primary ? 'primary' : 'linked') : undefined"
     :data-materia-card-index="variant === 'hand' ? materiaCardIndex : undefined"
     :data-selected="variant === 'hand' && selected ? 'true' : 'false'"
     :data-scoring-card="variant === 'hand' && scoring ? 'true' : 'false'"
@@ -88,6 +90,7 @@ const title = computed(() => `${props.card.rank} of ${props.card.suit}`);
     @dragleave="dragLeave"
     @drop.prevent="dropMateria"
   >
+    <span v-if="spellPreview" class="absolute top-1 right-1 z-30 rounded bg-slate-900 px-1 text-[10px] font-bold text-white">{{ spellPreview.chips ? '+' + spellPreview.chips + ' chips ' : '' }}{{ spellPreview.mult ? '+' + spellPreview.mult + ' mult ' : '' }}{{ spellPreview.frozen ? 'Freeze' : '' }}</span>
     <span v-if="variant === 'hand' && magicEffect" data-testid="card-magic-badge"
       class="absolute bottom-2 left-1 z-20 rounded bg-sky-900 px-1 py-0.5 text-[10px] font-bold text-white shadow-sm sm:left-2"
       :title="magicEffect.frozen ? 'Frozen card' : 'Magical bonus'">
@@ -116,6 +119,8 @@ const title = computed(() => `${props.card.rank} of ${props.card.suit}`);
 </template>
 
 <style scoped>
+.pm-card[data-spell-preview='primary'] { outline: 3px solid #fbbf24; outline-offset: 2px; }
+.pm-card[data-spell-preview='linked'] { outline: 3px dashed #38bdf8; outline-offset: 2px; }
 .pm-card[data-materia-hover="true"],
 .pm-card[data-materia-drop-hover="true"] {
   z-index: 100 !important;
