@@ -21,7 +21,7 @@ export const MATERIA_KINDS: Readonly<Record<MateriaKind, {
   ice: { name: 'Ice', color: 'green', maxLevel: 4, icon: 'i-lucide-snowflake', description: 'Freezes a card in your hand. Higher levels can copy magical bonuses to other cards.' },
   lightning: { name: 'Lightning', color: 'green', maxLevel: 3, icon: 'i-lucide-zap', description: 'Adds bonus Multiplier to the target card when it scores.' },
   rank: { name: 'Rank', color: 'blue', maxLevel: 3, icon: 'i-lucide-list-ordered', description: 'When linked, spreads spells to matching ranks and additional ranks as it levels up.' },
-  hand: { name: 'Hand', color: 'blue', maxLevel: 3, icon: 'i-lucide-hand', description: 'Spreads Fire and Lightning to a qualifying formation containing the target: up to 3 cards at level 1, 5 at level 2, and all contributing cards (including combined formations) at level 3.' },
+  hand: { name: 'Hand', color: 'blue', maxLevel: 3, icon: 'i-lucide-hand', description: 'Spreads spells to a qualifying formation containing the target: up to 3 cards at level 1, 5 at level 2, and all contributing cards (including combined formations) at level 3.' },
   suits: { name: 'Suits', color: 'blue', maxLevel: 3, icon: 'i-lucide-clover', description: 'When linked, spreads spells to matching suits and additional suits as it levels up.' },
   fortune: { name: 'Fortune', color: 'purple', maxLevel: 5, icon: 'i-lucide-sparkles', description: 'When equipped, improves the chances of finding Lightning Materia in discovery rewards.' },
   prestige: { name: 'Prestige', color: 'purple', maxLevel: 4, icon: 'i-lucide-crown', description: 'When equipped, earns bonus Prestige chips on transcendence: +1 chip per Materia level.' },
@@ -146,8 +146,7 @@ function resolveMateriaCast(state: Readonly<MateriaState>, hand: readonly Card[]
   const cost = spellCost(kind, level, tier);
   if (state.mp < cost) throw new Error('Not enough MP.');
   const effects = Object.fromEntries(Object.entries(state.effects).map(([key,value])=>[key,{...value}])) as Record<string,CardMagic>;
-  const key = materiaKey(hand[targetIndex]!);
-  const existing = effects[key] ?? { chips: 0, mult: 0, frozen: false };
+  const existing = effects[materiaKey(hand[targetIndex]!)] ?? { chips: 0, mult: 0, frozen: false };
   // A linked blue Materia expands the target without replacing the selected card.
   const pair = Math.floor(slot / 2);
   const partnerSlot = slot % 2 === 0 ? slot + 1 : slot - 1;
@@ -166,7 +165,7 @@ function resolveMateriaCast(state: Readonly<MateriaState>, hand: readonly Card[]
     const affected = new Set([selected.suit,...suits.slice(0,materiaLevel(support)-1)]);
     hand.forEach((card,i) => { if (affected.has(card.suit)) targetIndices.add(i); });
   }
-  if (support?.kind === 'hand' && (kind === 'fire' || kind === 'lightning')) {
+  if (support?.kind === 'hand') {
     for (const i of handSupportTargets(hand, targetIndex, materiaLevel(support))) targetIndices.add(i);
   }
   if (kind === 'fire' || kind === 'lightning') for (const i of targetIndices) {
@@ -177,14 +176,22 @@ function resolveMateriaCast(state: Readonly<MateriaState>, hand: readonly Card[]
       : { ...current, mult:current.mult + lightningValue(tier) };
   }
   if (kind === 'ice') {
-    effects[key] = { ...existing, frozen: true };
-    // Ice copies the target's magical bonuses, not its frozen status, to neighbors.
+    // Freeze every linked target. Copy the primary card's pre-cast bonuses
+    // once per recipient, preserving the original tier's positional behavior.
+    for (const i of targetIndices) {
+      const k = materiaKey(hand[i]!);
+      effects[k] = { ...(effects[k] ?? { chips: 0, mult: 0, frozen: false }), frozen: true };
+    }
     const order = visibleOrder && visibleOrder.length === hand.length
       && new Set(visibleOrder).size === hand.length ? visibleOrder : hand.map((_,i)=>i);
-    const position = order.indexOf(targetIndex);
-    const targets = tier === 1 ? [] : tier === 2 ? [order[position+1]] : tier === 3
-      ? [order[position-1],order[position+1]] : order.filter(i=>i!==targetIndex);
-    for (const i of targets) if (i !== undefined && i >= 0 && i < hand.length) {
+    const recipients = new Set<number>();
+    for (const i of targetIndices) {
+      const position = order.indexOf(i);
+      const targets = tier === 1 ? [] : tier === 2 ? [order[position+1]] : tier === 3
+        ? [order[position-1],order[position+1]] : order.filter(j=>j!==i);
+      for (const j of targets) if (j !== undefined && j >= 0 && j < hand.length && j !== targetIndex) recipients.add(j);
+    }
+    for (const i of recipients) {
       const recipient = materiaKey(hand[i]!);
       const old = effects[recipient] ?? { chips:0,mult:0,frozen:false };
       effects[recipient] = { ...old, chips:old.chips + existing.chips, mult:old.mult + existing.mult, persistent: true };
