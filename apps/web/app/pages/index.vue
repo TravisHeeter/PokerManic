@@ -68,6 +68,15 @@ const savingBlocked = ref(false);
 const saveStatus = ref('Loading browser save…');
 const saveJson = ref('');
 const saveJsonDirty = ref(false);
+const godOriginalJson = ref('');
+function openGodSave() {
+  godOriginalJson.value = formatGameSave(snapshot());
+  if (!savingBlocked.value) { saveJson.value = godOriginalJson.value; saveJsonDirty.value = false; }
+}
+function revertGodJson() {
+  if (!godOriginalJson.value) return;
+  updateSaveJson(godOriginalJson.value);
+}
 function updateSaveJson(value: string) {
   saveJson.value = value;
   saveJsonDirty.value = true;
@@ -713,7 +722,7 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
       <GodMateriaEditor :materia="run.materia ?? createMateriaState(profile.materiaSlots ?? 1)"
         @add="godAddMateria" @set-kind="godSetMateriaKind" @set-level="godSetMateriaLevel"
         @equip="equipGem" @unequip="unequipGem" @remove="godRemoveMateria" />
-      <SaveManager :json="saveJson" @update:json="updateSaveJson" :status="saveStatus" :blocked="savingBlocked"
+      <SaveManager :original-json="godOriginalJson" @opened="openGodSave" @revert="revertGodJson" :json="saveJson" @update:json="updateSaveJson" :status="saveStatus" :blocked="savingBlocked"
         @export="exportSave" @import="importSave" @new-run="restartRun" />
     </template>
     <template #settings>
