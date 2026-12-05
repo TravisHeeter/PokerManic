@@ -180,7 +180,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
       <template v-for="(slot,i) in slots" :key="slot.index">
         <div v-if="i > 0" :class="links.includes(Math.floor((i-1)/2)) && i % 2 === 1 ? 'bg-amber-400 h-1 w-6 rounded' : 'bg-muted h-px w-3'" aria-hidden="true" />
         <div class="flex flex-col items-center gap-1">
-          <div v-if="slot.gem" class="relative inline-flex items-center rounded-full" :class="opened === slot.gem.id || armed?.id === slot.gem.id || castingId === slot.gem.id ? 'border border-amber-400 bg-slate-900 pr-1 gap-1' : ''">
+          <div v-if="slot.gem" class="relative inline-flex items-center rounded-full" :class="opened === slot.gem.id || armed?.id === slot.gem.id || castingId === slot.gem.id ? ['border-2 pr-1 gap-1', MATERIA_KINDS[slot.gem.kind].color === 'blue' ? 'border-blue-400 bg-blue-800/50' : MATERIA_KINDS[slot.gem.kind].color === 'purple' ? 'border-purple-400 bg-purple-800/50' : 'border-green-400 bg-green-800/50'] : ''">
             <button type="button" class="select-none relative flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-inner cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
               :aria-label="MATERIA_KINDS[slot.gem.kind].name + ', level ' + materiaLevel(slot.gem) + '. ' + MATERIA_KINDS[slot.gem.kind].description"
               :disabled="castingId != null"
