@@ -234,7 +234,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
               @click="openGem(slot.gem.id)">
               <UIcon :name="MATERIA_KINDS[slot.gem.kind].icon" class="h-6 w-6 text-white" aria-hidden="true" />
               <span v-if="armed?.id === slot.gem.id" class="pm-materia-reveal text-lg font-bold text-amber-300">{{ armed.tier }}</span>
-              <span class="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-200 px-0.5 text-[10px] font-bold leading-none text-slate-950 shadow ring-1 ring-slate-900" :aria-label="'Level ' + materiaLevel(slot.gem)">
+              <span class="pointer-events-none absolute z-30 -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-200 px-0.5 text-[10px] font-bold leading-none text-slate-950 shadow ring-1 ring-slate-900" :aria-label="'Level ' + materiaLevel(slot.gem)">
                 {{ materiaLevel(slot.gem) }}
               </span>
             </UButton>
@@ -282,7 +282,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
 .pm-materia-group :deep(button[data-spell-tier]) { font-size: 1.125rem; font-weight: 700; }
 .pm-materia-group :deep(button[data-spell-cast]) { font-size: 18px; }
 .pm-materia-group :deep(button:disabled) { cursor: not-allowed; }
-.pm-materia-group :deep(button:first-child) { border-start-start-radius: 9999px; border-end-start-radius: 9999px; }
+.pm-materia-group :deep(button:first-child) { position: relative; z-index: 20; border-start-start-radius: 9999px; border-end-start-radius: 9999px; }
 .pm-materia-group :deep(button:last-child) { border-start-end-radius: 9999px; border-end-end-radius: 9999px; }
 .pm-materia-group :deep(button + button) { border-inline-start: 1px solid rgb(255 255 255 / 0.15); }
 /* Keep the emblem stable; reveal the changing controls without delaying input. */
