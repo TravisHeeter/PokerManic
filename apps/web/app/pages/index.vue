@@ -101,6 +101,7 @@ const pinnedSpellTarget = ref<number | null>(null);
 const hoveredSpellTarget = ref<number | null>(null);
 const spellTarget = computed(() => pinnedSpellTarget.value ?? hoveredSpellTarget.value);
 function selectSpell(spell: { id: number; tier: number } | null) {
+  if (spell) clearSelection();
   armedSpell.value = spell;
   pinnedSpellTarget.value = null;
   hoveredSpellTarget.value = null;
