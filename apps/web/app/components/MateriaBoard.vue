@@ -103,8 +103,12 @@ function moveTouch(event: PointerEvent) {
 function openGem(id: number) {
   if (suppressClick) { suppressClick = false; return; }
   if (props.castingId != null) return;
-  if (armed.value?.id === id || opened.value === id) {
+  if (armed.value?.id === id) {
     armed.value = null;
+    opened.value = id;
+    return;
+  }
+  if (opened.value === id) {
     opened.value = null;
     return;
   }
@@ -187,7 +191,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
         <div class="flex flex-col items-center gap-1">
           <div v-if="slot.gem" class="relative">
             <UFieldGroup class="pm-materia-group inline-flex items-stretch rounded-full border-2" :class="MATERIA_KINDS[slot.gem.kind].color === 'blue' ? 'border-blue-400 bg-blue-800/50' : MATERIA_KINDS[slot.gem.kind].color === 'purple' ? 'border-purple-400 bg-purple-800/50' : 'border-green-400 bg-green-800/50'">
-            <UButton type="button" color="neutral" variant="ghost" class="select-none relative flex h-10 w-10 shrink-0 items-center justify-center bg-transparent text-white cursor-pointer"
+            <UButton type="button" color="neutral" variant="ghost" class="select-none relative flex h-10 shrink-0 items-center justify-center bg-transparent text-white cursor-pointer" :class="armed?.id === slot.gem.id ? 'min-w-16 gap-2 px-3' : 'w-10'"
               :aria-label="MATERIA_KINDS[slot.gem.kind].name + ', level ' + materiaLevel(slot.gem) + '. ' + MATERIA_KINDS[slot.gem.kind].description"
               :disabled="castingId != null"
               :draggable="dragTier(slot.gem.id) !== null && phase === 'playing'"
@@ -200,18 +204,18 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
               @dblclick.prevent="openSwap(slot.index)"
               @contextmenu.prevent
               @keydown.shift.f10.prevent="openSwap(slot.index)"
-              :aria-expanded="swapSlot === slot.index || opened === slot.gem.id"
+              :aria-expanded="swapSlot === slot.index || opened === slot.gem.id || armed?.id === slot.gem.id"
               aria-haspopup="dialog"
               @click="openGem(slot.gem.id)">
               <UIcon :name="MATERIA_KINDS[slot.gem.kind].icon" class="h-6 w-6 text-white" aria-hidden="true" />
+              <span v-if="armed?.id === slot.gem.id" class="text-lg font-bold text-amber-300">{{ armed.tier }}</span>
               <span class="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-200 px-0.5 text-[10px] font-bold leading-none text-slate-950 shadow ring-1 ring-slate-900" :aria-label="'Level ' + materiaLevel(slot.gem)">
                 {{ materiaLevel(slot.gem) }}
               </span>
             </UButton>
             <span v-if="castingId === slot.gem.id" role="status" class="px-2 text-xs font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
             <template v-else-if="armed?.id === slot.gem.id">
-              <UButton data-spell-tier size="xs" color="neutral" variant="ghost" class="bg-amber-300 text-slate-950 font-bold" :title="spellLabel(slot.gem.kind, armed.tier)" @click="armed = null">{{ armed.tier }}</UButton>
-              <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
+                <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
               <UButton v-if="canConfirm" size="xs" class="animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.8)]" @click="emit('confirm')">Cast</UButton>
             </template>
             <template v-else-if="opened === slot.gem.id">
@@ -241,7 +245,6 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
             </div>
           </div>
           <div v-else class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-default bg-muted/20 text-muted" :aria-label="'Empty Materia slot ' + (i+1)">+</div>
-          <span v-if="slot.gem && materia.castThisRound.includes(slot.gem.id)" class="text-[10px] text-amber-300">Cast ×{{ materia.castThisRound.filter(id => id === slot.gem?.id).length }}</span>
         </div>
       </template>
     </div>
