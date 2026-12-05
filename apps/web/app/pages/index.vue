@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { GAME_SAVE_STORAGE_KEY, formatGameSave, parseGameSave } from '@pokermanic/contracts';
 import type { GameSaveV1, SavedProfile } from '@pokermanic/contracts';
 import { isSuitPaletteId, suitPaletteColors, type SuitPaletteId } from '~/utils/suitPalettes';
@@ -20,7 +20,7 @@ import {
   createPermanentProgress, startingUpgradeChips,
   transcendReward, transcendRun, PERMANENT_UPGRADES,
   permanentUpgradeCost, buyPermanentUpgrade, isRunUpgradeUnlocked,
-  MATERIA_KINDS, STARTING_MP, MP_PER_ROUND, roundMaxMp, DEFAULT_FIRE_VALUES, XP_LEVELS, materiaLevel, sortHandForDisplay, beginAnotherRun, createMateriaState, reconcileMateriaSlots, completeMateriaRound, claimMateria, equipMateria, unequipMateria, sellMateria, materiaSaleValue, castMateria, breakMateriaFreeze, applyMateriaScore, buyMateriaBoardUpgrade,
+  MATERIA_KINDS, STARTING_MP, MP_PER_ROUND, roundMaxMp, DEFAULT_FIRE_VALUES, XP_LEVELS, materiaLevel, sortHandForDisplay, beginAnotherRun, createMateriaState, reconcileMateriaSlots, completeMateriaRound, claimMateria, equipMateria, unequipMateria, sellMateria, materiaSaleValue, castMateria, previewMateriaCast, breakMateriaFreeze, applyMateriaScore, buyMateriaBoardUpgrade,
 } from '@pokermanic/engine';
 import type { RunState, ScoringOption, RunUpgradeId, RunProgress, HandSortMode, PermanentUpgradeId, MateriaKind, MateriaBoardPurchase } from '@pokermanic/engine';
 
@@ -68,6 +68,15 @@ const savingBlocked = ref(false);
 const saveStatus = ref('Loading browser save…');
 const saveJson = ref('');
 const saveJsonDirty = ref(false);
+const godOriginalJson = ref('');
+function openGodSave() {
+  godOriginalJson.value = formatGameSave(snapshot());
+  if (!savingBlocked.value) { saveJson.value = godOriginalJson.value; saveJsonDirty.value = false; }
+}
+function revertGodJson() {
+  if (!godOriginalJson.value) return;
+  updateSaveJson(godOriginalJson.value);
+}
 function updateSaveJson(value: string) {
   saveJson.value = value;
   saveJsonDirty.value = true;
@@ -96,6 +105,37 @@ const hand = computed(() => run.value.hand);
 const remainingDeck = computed(() => run.value.drawPile);
 const inRound = computed(() => run.value.phase === 'playing');
 const selectedIndexes = ref<number[]>([]);
+const armedSpell = ref<{ id: number; tier: number } | null>(null);
+const pinnedSpellTarget = ref<number | null>(null);
+const hoveredSpellTarget = ref<number | null>(null);
+const spellTarget = computed(() => pinnedSpellTarget.value ?? hoveredSpellTarget.value);
+function selectSpell(spell: { id: number; tier: number } | null) {
+  if (spell) clearSelection();
+  armedSpell.value = spell;
+  pinnedSpellTarget.value = null;
+  hoveredSpellTarget.value = null;
+}
+const spellPreview = computed(() => {
+  const spell = armedSpell.value;
+  const index = spellTarget.value;
+  if (!spell || index === null || !inRound.value) return null;
+  try {
+    return previewMateriaCast(run.value.materia ?? createMateriaState(), hand.value,
+      spell.id, spell.tier, index, profile.value.materiaLinks ?? [],
+      sortHandForDisplay(hand.value, sortMode.value).map(entry => entry.originalIndex), fireValues.value);
+  } catch { return null; }
+});
+const castingMateriaId = ref<number | null>(null);
+let castingTimer: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(castingTimer));
+function confirmSpell() {
+  const spell = armedSpell.value;
+  const index = pinnedSpellTarget.value;
+  if (castingMateriaId.value !== null || !spell || index === null || !spellPreview.value) return;
+  castSpellOnCard(spell.id, spell.tier, index);
+}
+watch(hand, () => selectSpell(null));
+watch(inRound, active => { if (!active) selectSpell(null); });
 const selectedInputIndexes = computed(() => hand.value.flatMap((_, i) =>
   selectedIndexes.value.includes(i) ? [i] : []));
 const selectedCards = computed(() => selectedInputIndexes.value.map((i) => hand.value[i]!));
@@ -151,6 +191,11 @@ function chooseScoringOption(optionId: string) {
 
 function toggleCard(index: number) {
   if (!inRound.value) return;
+  if (armedSpell.value) {
+    hoveredSpellTarget.value = null;
+    pinnedSpellTarget.value = index;
+    return;
+  }
   if (selectedIndexes.value.includes(index)) {
     selectedIndexes.value = selectedIndexes.value.filter((value) => value !== index);
   } else if (selectedIndexes.value.length < Math.max(rules.value.cardsPerPlay, rules.value.maxCardsPerDiscard)) {
@@ -355,7 +400,7 @@ function unequipGem(slot: number) {
   run.value = { ...run.value, materia: unequipMateria(run.value.materia ?? createMateriaState(),slot) };
 }
 function castSpellOnCard(id: number, tier: number, index: number) {
-  if (!inRound.value || !Number.isInteger(index) || index < 0 || index >= run.value.hand.length) return;
+  if (castingMateriaId.value !== null || !inRound.value || !Number.isInteger(index) || index < 0 || index >= run.value.hand.length) return;
   try {
     run.value = { ...run.value, materia: castMateria(
       run.value.materia ?? createMateriaState(), run.value.hand, id, tier, index,
@@ -365,6 +410,9 @@ function castSpellOnCard(id: number, tier: number, index: number) {
     ) };
     scoredHand.value = null;
     lastAction.value = 'Spell cast on target card! Chips, Mult and hand preview updated.';
+    castingMateriaId.value = id;
+    selectSpell(null);
+    castingTimer = setTimeout(() => { castingMateriaId.value = null; }, 1500);
   } catch (error) {
     lastAction.value = error instanceof Error ? error.message : 'Spell failed.';
   }
@@ -568,11 +616,11 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
             <RoundStatus :run="run" :hand="hand" :remaining-deck="remainingDeck"
               @restart-run="restartRun" />
 
-            <MateriaBoard :fire-values="fireValues" :materia="run.materia ?? createMateriaState()" :links="profile.materiaLinks ?? []" @show-info="selectedMateriaInfoId = $event"
+            <MateriaBoard :active-spell="armedSpell" :casting-id="castingMateriaId" :can-confirm="pinnedSpellTarget !== null && !!spellPreview" @confirm="confirmSpell" :fire-values="fireValues" :materia="run.materia ?? createMateriaState()" :links="profile.materiaLinks ?? []" @show-info="selectedMateriaInfoId = $event"
               :target-ready="selectedIndexes.length === 1" :phase="run.phase"
-              @equip="equipGem" @cast="castSpell" @drop-cast="castSpellOnCard" />
+              @equip="equipGem" @cast="castSpell" @drop-cast="castSpellOnCard" @spell-selected="selectSpell" @target-preview="hoveredSpellTarget = $event" />
 
-            <PlayingCardHand :hand="hand" 
+            <PlayingCardHand :hand="hand" :spell-armed="!!armedSpell" :spell-targets="spellPreview?.targets ?? []" @preview-target="hoveredSpellTarget = $event" 
               :card-modifiers="{}" :magic-effects="run.materia?.effects ?? {}" 
               :selected-indexes="selectedIndexes"
               :scoring-card-indexes="scoringCardIndexes"
@@ -674,7 +722,7 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
       <GodMateriaEditor :materia="run.materia ?? createMateriaState(profile.materiaSlots ?? 1)"
         @add="godAddMateria" @set-kind="godSetMateriaKind" @set-level="godSetMateriaLevel"
         @equip="equipGem" @unequip="unequipGem" @remove="godRemoveMateria" />
-      <SaveManager :json="saveJson" @update:json="updateSaveJson" :status="saveStatus" :blocked="savingBlocked"
+      <SaveManager :original-json="godOriginalJson" @opened="openGodSave" @revert="revertGodJson" :json="saveJson" @update:json="updateSaveJson" :status="saveStatus" :blocked="savingBlocked"
         @export="exportSave" @import="importSave" @new-run="restartRun" />
     </template>
     <template #settings>

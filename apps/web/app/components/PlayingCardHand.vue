@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { Card, CardSuit } from '@pokermanic/contracts';
-import { sortHandForDisplay, cardIdentity, type HandSortMode, type CardModifierMap } from '@pokermanic/engine';
+import { sortHandForDisplay, cardIdentity, type HandSortMode, type CardModifierMap, type SpellPreviewTarget } from '@pokermanic/engine';
 const props = defineProps<{
   hand: Card[];
+  spellTargets?: SpellPreviewTarget[];
+  spellArmed?: boolean;
   cardModifiers: CardModifierMap;
   magicEffects: Record<string, { chips: number; mult: number; frozen: boolean }>;
   selectedIndexes: number[];
@@ -21,6 +23,7 @@ const props = defineProps<{
   customSuitColors: Partial<Record<CardSuit, string>>;
 }>();
 const emit = defineEmits<{
+  'preview-target': [index: number | null];
   'toggle-card': [index: number];
   'materia-drop': [id: number, tier: number, index: number];
   'update:sortMode': [mode: HandSortMode];
@@ -59,11 +62,16 @@ const handColumns = computed(() => displayedCards.value.length > 1
                 variant="hand"
                 :selected="selectedIndexes.includes(entry.originalIndex)"
                 :scoring="scoringCardIndexes.includes(entry.originalIndex)"
-                :disabled="!inRound || (selectedIndexes.length === Math.max(cardsPerPlay, maxCardsPerDiscard) && !selectedIndexes.includes(entry.originalIndex))"
+                :disabled="!inRound || (!spellArmed && selectedIndexes.length === Math.max(cardsPerPlay, maxCardsPerDiscard) && !selectedIndexes.includes(entry.originalIndex))"
                 :stack-index="displayIndex + 1"
                 :materia-card-index="entry.originalIndex"
                 :materia-drop-enabled="inRound"
                 :custom-color="props.suitColors === 'themed' ? props.customSuitColors[entry.card.suit] : undefined"
+                :spell-preview="spellTargets?.find(target => target.index === entry.originalIndex)"
+                @pointerenter="emit('preview-target', entry.originalIndex)"
+                @pointerleave="emit('preview-target', null)"
+                @dragover="emit('preview-target', entry.originalIndex)"
+                @dragleave="emit('preview-target', null)"
                 :magic-effect="magicEffects[cardIdentity(entry.card)]"
                 :modifier="cardModifiers[cardIdentity(entry.card)]"
                 @toggle="emit('toggle-card', entry.originalIndex)"

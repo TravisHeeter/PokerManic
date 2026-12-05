@@ -1,16 +1,42 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
 const props = defineProps<{
   status: string;
+  originalJson: string;
   json: string;
   blocked: boolean;
 }>();
 const emit = defineEmits<{
   'update:json': [value: string];
   export: [];
+  opened: [];
+  revert: [];
   import: [];
   'new-run': [];
 }>();
+const importState = ref<'idle' | 'importing' | 'done'>('idle');
+const importedJson = ref<string | null>(null);
+let timer: ReturnType<typeof setTimeout> | undefined;
+let disposed = false;
+onMounted(() => emit('opened'));
+onBeforeUnmount(() => { disposed = true; clearTimeout(timer); });
+const importDisabled = computed(() => importState.value !== 'idle' || !props.json.trim() || props.json === importedJson.value);
+async function importJson() {
+  if (importDisabled.value) return;
+  importState.value = 'importing';
+  emit('import');
+  await nextTick();
+  if (disposed) return;
+  if (props.status.startsWith('Import rejected')) {
+    importState.value = 'idle';
+    return;
+  }
+  importedJson.value = props.json;
+  timer = setTimeout(() => {
+    importState.value = 'done';
+    timer = setTimeout(() => { importState.value = 'idle'; }, 1500);
+  }, 1500);
+}
 const draftChips = computed(() => {
   try {
     const save = JSON.parse(props.json) as { progress?: { upgradeChips?: unknown } };
@@ -50,9 +76,11 @@ function change(event: Event) {
           <div class="space-y-3">
             <div class="flex flex-wrap gap-2">
               <UButton data-testid="export-save" color="neutral" variant="outline"
-                @click="emit('export')">Export JSON</UButton>
-              <UButton data-testid="import-save" color="primary" :disabled="!json.trim()"
-                @click="emit('import')">Import edited JSON</UButton>
+                @click="emit('export')">Download JSON</UButton>
+              <UButton data-testid="import-save" color="primary" :disabled="importDisabled"
+                @click="importJson">{{ importState === 'importing' ? 'Importing...' : importState === 'done' ? 'Done!' : 'Import JSON' }}</UButton>
+              <UButton color="neutral" variant="outline" :disabled="importState !== 'idle' || !originalJson || json === originalJson"
+                @click="emit('revert')">Revert to original JSON</UButton>
               <UButton data-testid="reset-save" color="error" variant="outline"
                 @click="emit('new-run')">Start new run & reset save</UButton>
             </div>
@@ -61,13 +89,13 @@ function change(event: Event) {
                 Upgrade chips <code class="text-xs text-muted">progress.upgradeChips</code>
               </label>
               <input id="draft-upgrade-chips" data-testid="draft-upgrade-chips"
-                type="number" min="0" step="1" :value="draftChips" @input="changeChips"
+                type="number" min="0" step="1" :disabled="importState !== 'idle'" :value="draftChips" @input="changeChips"
                 class="w-36 rounded-md border border-default bg-default px-3 py-2 font-mono text-sm" />
-              <span class="text-xs text-muted">Edits the JSON draft; click Import edited JSON to apply.</span>
+              <span class="text-xs text-muted">Edits the JSON draft; click Import JSON to apply.</span>
             </div>
             <label for="save-json" class="block text-sm font-semibold">Editable save JSON</label>
             <textarea id="save-json" data-testid="save-json" rows="12"
-              spellcheck="false" :value="json" @input="change"
+              spellcheck="false" :disabled="importState !== 'idle'" :value="json" @input="change"
               class="w-full resize-y rounded-lg border border-default bg-default p-3 font-mono text-xs"
               placeholder="Your current browser save loads here automatically. You can edit it or paste another save." />
             <p v-if="blocked" class="text-xs text-amber-300">
