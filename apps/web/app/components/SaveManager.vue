@@ -76,7 +76,7 @@ function change(event: Event) {
           <div class="space-y-3">
             <div class="flex flex-wrap gap-2">
               <UButton data-testid="export-save" color="neutral" variant="outline"
-                @click="emit('export')">Export JSON</UButton>
+                @click="emit('export')">Download JSON</UButton>
               <UButton data-testid="import-save" color="primary" :disabled="importDisabled"
                 @click="importJson">{{ importState === 'importing' ? 'Importing...' : importState === 'done' ? 'Done!' : 'Import JSON' }}</UButton>
               <UButton color="neutral" variant="outline" :disabled="importState !== 'idle' || !originalJson || json === originalJson"
