@@ -210,13 +210,13 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
             </UButton>
             <span v-if="castingId === slot.gem.id" role="status" class="px-2 text-xs font-semibold text-amber-300 animate-pulse whitespace-nowrap">{{ MATERIA_KINDS[slot.gem.kind].name }} Casting…</span>
             <template v-else-if="armed?.id === slot.gem.id">
-              <UButton size="xs" color="neutral" variant="ghost" class="bg-amber-300 text-slate-950 font-bold" :title="spellLabel(slot.gem.kind, armed.tier)" @click="armed = null">{{ armed.tier }}</UButton>
+              <UButton data-spell-tier size="xs" color="neutral" variant="ghost" class="bg-amber-300 text-slate-950 font-bold" :title="spellLabel(slot.gem.kind, armed.tier)" @click="armed = null">{{ armed.tier }}</UButton>
               <UButton size="xs" color="neutral" variant="ghost" @click="armed = null">Cancel</UButton>
               <UButton v-if="canConfirm" size="xs" class="animate-pulse shadow-[0_0_12px_rgba(34,197,94,0.8)]" @click="emit('confirm')">Cast</UButton>
             </template>
             <template v-else-if="opened === slot.gem.id">
               <template v-if="castable(slot.gem.kind)">
-                <UButton v-for="tier in materiaLevel(slot.gem)" :key="tier" size="xs" color="neutral" variant="ghost"
+                <UButton v-for="tier in materiaLevel(slot.gem)" :key="tier" data-spell-tier size="xs" color="neutral" variant="ghost"
                   :title="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
                   :aria-label="spellLabel(slot.gem.kind, tier) + ' · ' + cost(slot.gem.kind, materiaLevel(slot.gem), tier) + ' MP'"
                   :disabled="phase !== 'playing' || materia.mp < cost(slot.gem.kind, materiaLevel(slot.gem), tier)"
@@ -249,7 +249,10 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
 </template>
 
 <style scoped>
-.pm-materia-group :deep(button) { border-radius: 0; box-shadow: none; }
+.pm-materia-group :deep(button) { border-radius: 0; box-shadow: none; cursor: pointer; }
+.pm-materia-group :deep(button:not(:first-child)) { min-width: 3rem; padding-inline: 0.875rem; justify-content: center; font-size: 0.875rem; }
+.pm-materia-group :deep(button[data-spell-tier]) { font-size: 1.125rem; font-weight: 700; }
+.pm-materia-group :deep(button:disabled) { cursor: not-allowed; }
 .pm-materia-group :deep(button:first-child) { border-start-start-radius: 9999px; border-end-start-radius: 9999px; }
 .pm-materia-group :deep(button:last-child) { border-start-end-radius: 9999px; border-end-end-radius: 9999px; }
 .pm-materia-group :deep(button + button) { border-inline-start: 1px solid rgb(255 255 255 / 0.15); }
