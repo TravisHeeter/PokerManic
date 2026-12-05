@@ -68,8 +68,8 @@ const canBuy = (id: RunUpgradeId) => {
   <section aria-label="Upgrade shops"
     data-testid="perk-shop-dock"
     class="fixed inset-x-0 bottom-0 z-50 border-t border-default bg-default shadow-2xl shadow-black/40"
-    :class="activeTab ? 'h-[46dvh] sm:h-[36dvh]' : ''">
-    <div class="mx-auto max-w-6xl" :class="activeTab ? 'flex h-full min-h-0 flex-col' : ''">
+    :class="activeTab === 'god' ? 'h-[100dvh]' : activeTab ? 'h-[46dvh] sm:h-[36dvh]' : ''">
+    <div class="mx-auto" :class="[activeTab === 'god' ? 'w-full' : 'max-w-6xl', activeTab ? 'flex h-full min-h-0 flex-col' : '']">
       <div class="shrink-0 border-b border-default px-3 py-2 sm:px-6">
         <div role="tablist" aria-label="Game controls" class="flex w-full items-stretch justify-around gap-0.5">
           <button v-for="item in tabs" :key="item.value" type="button" role="tab"
@@ -91,7 +91,7 @@ const canBuy = (id: RunUpgradeId) => {
         </div>
         <div v-if="activeTab" class="flex justify-end items-center gap-2 px-2 pt-2">
           <UButton data-testid="close-dock" icon="i-lucide-x"
-            color="neutral" variant="ghost" size="xs" aria-label="Close dock"
+            color="neutral" variant="ghost" size="xs"  :aria-label="activeTab === 'god' ? 'Close God Mode' : 'Close dock'"
             @click="activeTab = ''" />
         </div>
       </div>
