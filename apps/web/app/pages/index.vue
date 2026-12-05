@@ -179,7 +179,11 @@ function chooseScoringOption(optionId: string) {
 
 function toggleCard(index: number) {
   if (!inRound.value) return;
-  if (armedSpell.value) { pinnedSpellTarget.value = index; return; }
+  if (armedSpell.value) {
+    hoveredSpellTarget.value = null;
+    pinnedSpellTarget.value = index;
+    return;
+  }
   if (selectedIndexes.value.includes(index)) {
     selectedIndexes.value = selectedIndexes.value.filter((value) => value !== index);
   } else if (selectedIndexes.value.length < Math.max(rules.value.cardsPerPlay, rules.value.maxCardsPerDiscard)) {
