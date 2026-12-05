@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { MATERIA_KINDS, materiaLevel, spellCost, fireValue, lightningValue, type MateriaState } from '@pokermanic/engine';
 const props = defineProps<{ materia: MateriaState; links: number[]; targetReady: boolean; phase: string; fireValues?: readonly number[] }>();
-const emit = defineEmits<{ equip: [id: number, slot: number]; 'show-info': [id: number]; cast: [id: number, tier: number]; 'drop-cast': [id: number, tier: number, index: number] }>();
+const emit = defineEmits<{ equip: [id: number, slot: number]; 'show-info': [id: number]; cast: [id: number, tier: number]; 'drop-cast': [id: number, tier: number, index: number]; 'spell-selected': [spell: { id: number; tier: number } | null]; 'target-preview': [index: number | null] }>();
 
 const board = ref<HTMLElement | null>(null);
 const swapSlot = ref<number | null>(null);
@@ -51,6 +51,7 @@ onMounted(() => {
 });
 const opened = ref<number | null>(null);
 const armed = ref<{ id: number; tier: number } | null>(null);
+watch(armed, value => emit('spell-selected', value));
 function chooseSpell(id: number, tier: number) {
   armed.value = { id, tier };
   opened.value = null;
@@ -70,6 +71,7 @@ function setHovered(element: HTMLElement | null) {
   if (hovered === element) return;
   hovered?.removeAttribute('data-materia-hover');
   hovered = element;
+  emit('target-preview', element ? Number(element.dataset.materiaCardIndex) : null);
   hovered?.setAttribute('data-materia-hover', 'true');
 }
 function clearDragVisuals() {
@@ -223,7 +225,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
                   @click="chooseSpell(slot.gem.id, tier)">
                   {{ spellLabel(slot.gem.kind, tier) }} · {{ cost(slot.gem.kind, materiaLevel(slot.gem), tier) }} MP
                 </UButton>
-                <p class="text-xs text-muted">Choose a spell, then drag this Materia onto a card.</p>
+                <p class="text-xs text-muted">Choose a spell, then preview a card or drag this Materia onto it.</p>
               </template>
               <p v-else class="text-xs text-muted">This Materia has no direct spell.</p>
               <UButton size="xs" color="neutral" variant="outline" block @click="emit('show-info', slot.gem.id); opened = null">More</UButton>
