@@ -36,7 +36,7 @@ function moveHold(event: PointerEvent) {
 function dismiss(event: PointerEvent) {
   if (!board.value?.contains(event.target as Node)) {
     swapSlot.value = null;
-    opened.value = null;
+    if (!(event.target as Element | null)?.closest('[role="dialog"]')) opened.value = null;
   }
 }
 function swapGem(id: number, slot: number) {
@@ -251,7 +251,7 @@ const slots = computed(() => props.materia.equipped.map((id,index) => ({
                   :disabled="phase !== 'playing' || materia.mp < cost(slot.gem.kind, materiaLevel(slot.gem), tier)"
                   @click="chooseSpell(slot.gem.id, tier)">{{ tier }}</UButton>
               </template>
-              <UButton size="xs" color="neutral" variant="ghost" @click="emit('show-info', slot.gem.id); opened = null">More</UButton>
+              <UButton size="xs" color="neutral" variant="ghost" @click="emit('show-info', slot.gem.id)">More</UButton>
               <UButton v-if="!castable(slot.gem.kind)" size="xs" color="neutral" variant="ghost" @click="opened = null">Close</UButton>
             </template>
             </UFieldGroup>
