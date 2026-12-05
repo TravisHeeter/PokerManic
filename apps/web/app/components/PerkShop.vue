@@ -149,7 +149,7 @@ const canBuy = (id: RunUpgradeId) => {
         </div>
       </div>
       <div id="god-mode-content" role="tabpanel" aria-label="God Mode"
-        v-show="activeTab === 'god'" data-testid="god-mode-content"
+        v-if="activeTab === 'god'" data-testid="god-mode-content"
         class="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-default px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">
         <slot name="god" />
       </div>
