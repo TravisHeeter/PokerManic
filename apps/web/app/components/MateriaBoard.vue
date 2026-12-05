@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { MATERIA_KINDS, materiaLevel, spellCost, fireValue, lightningValue, type MateriaState } from '@pokermanic/engine';
-const props = defineProps<{ materia: MateriaState; links: number[]; targetReady: boolean; phase: string; fireValues?: readonly number[] }>();
+const props = defineProps<{ materia: MateriaState; links: number[]; targetReady: boolean; phase: string; fireValues?: readonly number[]; activeSpell?: { id: number; tier: number } | null }>();
 const emit = defineEmits<{ equip: [id: number, slot: number]; 'show-info': [id: number]; cast: [id: number, tier: number]; 'drop-cast': [id: number, tier: number, index: number]; 'spell-selected': [spell: { id: number; tier: number } | null]; 'target-preview': [index: number | null] }>();
 
 const board = ref<HTMLElement | null>(null);
@@ -52,6 +52,7 @@ onMounted(() => {
 const opened = ref<number | null>(null);
 const armed = ref<{ id: number; tier: number } | null>(null);
 watch(armed, value => emit('spell-selected', value));
+watch(() => props.activeSpell, value => { if (!value && armed.value) armed.value = null; });
 function chooseSpell(id: number, tier: number) {
   armed.value = { id, tier };
   opened.value = null;
