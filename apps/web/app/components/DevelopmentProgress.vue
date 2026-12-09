@@ -12,8 +12,8 @@ const completedMilestones = [
 ] as const;
 const nextMilestone = {
   number: 10,
-  title: 'Card rarities',
-  description: 'Rarities and additional visual treatments.',
+  title: 'Best Hand vs. AI',
+  description: 'Play the same seven-card deal against an AI opponent.'
 };
 </script>
 
@@ -41,9 +41,5 @@ const nextMilestone = {
         <UBadge color="neutral" variant="subtle">Up next</UBadge>
       </div>
     </div>
-    <p class="text-sm text-muted">
-      Milestones 1–9 are implemented. Milestone 10 — Card Rarities — is planned next.
-      The highlighted border marks the upcoming milestone, not an incomplete older one.
-    </p>
   </section>
 </template>
