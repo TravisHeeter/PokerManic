@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { Card } from '@pokermanic/contracts';
 import {
-  BEST_HAND_RULES, advanceBestHandRound, cardIdentity, commitBestHand, discardBestHandCards,
-  scoreBestHand, sortHandForDisplay, startBestHandMatch, type BestHandMatch, type HandSortMode,
+  BEST_HAND_RULES, advanceBestHandRound, bestHandDrawsRemaining, cardIdentity, commitBestHand, discardBestHandCards,
+  hitBestHand, scoreBestBlackjack, scoreBestHand, sortHandForDisplay, startBestHandMatch,
+  type BestHandMatch, type HandSortMode,
 } from '@pokermanic/engine';
 
 useHead({ title: 'Best Hand vs. AI · PokerManic' });
@@ -15,11 +16,20 @@ const sortOptions = [
   { mode: 'rank', label: 'Rank' },
   { mode: 'suit', label: 'Suit' },
 ] as const;
+const gameDetails = {
+  poker: { title: 'Best Poker Hand', rules: 'Draw seven cards from your deck. Take up to two discards, then play up to five cards. Card points break equal scores. Face cards count 10 and aces 11.' },
+  blackjack: { title: 'Best Blackjack Hand', rules: 'Get closest to 21 without going over. Hit to draw, stand to play your hand, or discard one card at a time, twice. Equal totals draw.' },
+  'high-card': { title: 'High Card', rules: 'Each side reveals the next card from their deck. Highest rank wins, with ace high. Equal ranks draw.' },
+} as const;
+const game = computed(() => match.value ? gameDetails[match.value.game] : null);
 const playerHand = computed(() => match.value?.player.hand ?? []);
 const displayedCards = computed(() => sortHandForDisplay(playerHand.value, sortMode.value));
 const result = computed(() => match.value?.result);
 const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
+const drawsLeft = computed(() => match.value ? bestHandDrawsRemaining(match.value) : 0);
+const blackjack = computed(() => match.value?.game === 'blackjack' ? scoreBestBlackjack(playerHand.value) : null);
 const preview = computed(() => {
+  if (match.value?.game !== 'poker') return null;
   const cards = playerHand.value.filter((_, index) => selected.value.includes(index));
   return cards.length ? scoreBestHand(cards) : null;
 });
@@ -45,6 +55,8 @@ function startMatch() {
 function toggleCard(index: number) {
   if (selected.value.includes(index)) {
     selected.value = selected.value.filter(value => value !== index);
+  } else if (blackjack.value) {
+    selected.value = [index];
   } else if (selected.value.length < BEST_HAND_RULES.maxCards) {
     selected.value = [...selected.value, index];
   }
@@ -57,8 +69,14 @@ function discardSelection() {
 }
 
 function commitSelection() {
-  if (!match.value || !selected.value.length) return;
-  match.value = commitBestHand(match.value, selected.value);
+  if (!match.value || (match.value.game === 'poker' && !selected.value.length)) return;
+  match.value = commitBestHand(match.value, match.value.game === 'poker' ? selected.value : []);
+  selected.value = [];
+}
+
+function hitCard() {
+  if (!match.value) return;
+  match.value = hitBestHand(match.value);
   selected.value = [];
 }
 
@@ -88,9 +106,7 @@ function cardLabel(card: Card): string {
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
       <p class="max-w-xl text-muted">
-        You and the AI start each round with the same seven cards and draw from the same order.
-        You each get two discards and one play of up to five cards.
-        Card points break ties. Number cards count at face value, face cards are worth 10, and aces are worth 11.
+        Open with Poker, then play Blackjack and High Card in a shuffled order. You and the AI each draw from your own copy of the same shuffled deck throughout the match.
       </p>
     </header>
 
@@ -109,7 +125,16 @@ function cardLabel(card: Card): string {
         </div>
       </div>
 
-      <section v-if="!result" aria-labelledby="best-hand-cards" class="space-y-4">
+      <div v-if="game" class="space-y-1">
+        <h2 class="text-xl font-semibold" data-testid="best-hand-round-game">{{ game.title }}</h2>
+        <p v-if="!result" class="text-sm text-muted">{{ game.rules }}</p>
+      </div>
+
+      <UButton v-if="!result && match.game === 'high-card'" icon="i-lucide-eye" @click="commitSelection">
+        Reveal cards
+      </UButton>
+
+      <section v-else-if="!result" aria-labelledby="best-hand-cards" class="space-y-4">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="best-hand-cards" class="text-lg font-semibold">Your hand</h2>
           <p class="text-sm text-muted" data-testid="best-hand-discards">{{ discardsLeft }} {{ discardsLeft === 1 ? 'discard' : 'discards' }} left</p>
@@ -125,18 +150,23 @@ function cardLabel(card: Card): string {
           data-card-style="classic" data-testid="best-hand-cards">
           <PokerCard v-for="{ card, originalIndex } in displayedCards" :key="cardIdentity(card)"
             :card="card" :custom-color="suitColors[card.suit]" :selected="selected.includes(originalIndex)"
-            :disabled="selected.length === BEST_HAND_RULES.maxCards && !selected.includes(originalIndex)"
+            :disabled="blackjack ? !discardsLeft : selected.length === BEST_HAND_RULES.maxCards && !selected.includes(originalIndex)"
             @toggle="toggleCard(originalIndex)" />
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <UButton :disabled="!preview" icon="i-lucide-play" @click="commitSelection">Play hand</UButton>
-          <UButton :disabled="!selected.length || !discardsLeft" variant="outline" color="neutral"
+          <template v-if="blackjack">
+            <UButton :disabled="blackjack.score >= 21 || !drawsLeft" icon="i-lucide-plus" @click="hitCard">Hit</UButton>
+            <UButton icon="i-lucide-hand" @click="commitSelection">Stand</UButton>
+          </template>
+          <UButton v-else :disabled="!preview" icon="i-lucide-play" @click="commitSelection">Play hand</UButton>
+          <UButton :disabled="!selected.length || !discardsLeft || selected.length > drawsLeft" variant="outline" color="neutral"
             icon="i-lucide-trash-2" @click="discardSelection">Discard</UButton>
           <UButton v-if="selected.length" variant="ghost" color="neutral" @click="selected = []">Clear</UButton>
         </div>
         <p aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
-          <template v-if="preview">
+          <template v-if="blackjack">{{ blackjack.label }} · {{ blackjack.score }} points</template>
+          <template v-else-if="preview">
             {{ preview.label }} · {{ preview.score }} points · {{ preview.cardPoints }} card points
           </template>
           <template v-else>Select cards to play or discard.</template>
@@ -146,7 +176,7 @@ function cardLabel(card: Card): string {
       <section v-else data-testid="best-hand-reveal" aria-labelledby="best-hand-result" class="space-y-4">
         <div role="status">
           <h2 id="best-hand-result" class="text-xl font-semibold">{{ roundMessage }}</h2>
-          <p v-if="result.player.score.score === result.opponent.score.score && result.outcome !== 'draw'"
+          <p v-if="result.cardPointsBrokeTie"
             class="text-sm text-muted">Card points broke the round tie.</p>
           <p v-if="match.outcome && match.playerWins === match.opponentWins" class="text-sm text-muted">
             Match card points · You {{ match.playerCardPoints }} · AI {{ match.opponentCardPoints }}
@@ -157,18 +187,20 @@ function cardLabel(card: Card): string {
             class="space-y-3 rounded-xl border border-default bg-elevated/30 p-4">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h3 class="text-sm font-semibold">{{ label }}</h3>
-              <strong class="tabular-nums">{{ play.score.score }} points</strong>
+              <strong v-if="match.game !== 'high-card'" class="tabular-nums">{{ play.score.score }} points</strong>
             </div>
-            <p class="text-sm text-muted">{{ play.score.label }} · {{ play.score.cardPoints }} card points</p>
-            <div class="flex gap-1.5" data-card-style="classic">
+            <p class="text-sm text-muted">
+              {{ play.score.label }}<template v-if="match.game === 'poker'"> · {{ play.score.cardPoints }} card points</template>
+            </p>
+            <div class="flex flex-wrap gap-1.5" data-card-style="classic">
               <div v-for="card in play.cards" :key="cardIdentity(card)" class="w-10 sm:w-12">
                 <PokerCard :card="card" :custom-color="suitColors[card.suit]" variant="preview" />
               </div>
             </div>
           </section>
         </div>
-        <div data-testid="best-hand-ai-discards" class="text-sm text-muted">
-          <p v-if="!result.opponentDiscards.length">AI kept its starting cards.</p>
+        <div v-if="match.game !== 'high-card'" data-testid="best-hand-ai-discards" class="text-sm text-muted">
+          <p v-if="!result.opponentDiscards.length">AI used no discards.</p>
           <template v-else>
             <p class="font-medium text-default">AI discards</p>
             <ol class="list-decimal space-y-1 pl-5">
