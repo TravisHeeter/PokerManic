@@ -609,6 +609,7 @@ const { data: health, error, status, refresh } = await useFetch('/api/health');
             Build: <a v-if="buildCommit" :href="`https://github.com/TravisHeeter/PokerManic/commit/${buildCommit}`" :title="buildCommit" target="_blank" rel="noopener noreferrer" class="underline">{{ buildCommit.slice(0, 7) }}</a><span v-else>unknown</span>
           </p>
         </div>
+        <UButton to="/best-hand" icon="i-lucide-swords" variant="soft">Best Hand vs. AI</UButton>
       </header>
 
       <section aria-labelledby="hand-heading" class="space-y-4">

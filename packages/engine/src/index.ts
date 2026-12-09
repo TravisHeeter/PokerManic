@@ -35,3 +35,9 @@ export type { MateriaBoardPurchase } from './materia-board.js';
 
 export { materiaXpThreshold, materiaProgress } from './materia-progression.js';
 export type { MateriaProgress } from './materia-progression.js';
+
+export {
+  BEST_HAND_RULES, startBestHandMatch, discardBestHandCards, scoreBestHand,
+  commitBestHand, advanceBestHandRound,
+} from './best-hand.js';
+export type { BestHandMatch } from './best-hand.js';
