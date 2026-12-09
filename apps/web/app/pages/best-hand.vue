@@ -2,14 +2,21 @@
 import type { Card } from '@pokermanic/contracts';
 import {
   BEST_HAND_RULES, advanceBestHandRound, cardIdentity, commitBestHand, discardBestHandCards,
-  scoreBestHand, startBestHandMatch, type BestHandMatch,
+  scoreBestHand, sortHandForDisplay, startBestHandMatch, type BestHandMatch, type HandSortMode,
 } from '@pokermanic/engine';
 
 useHead({ title: 'Best Hand vs. AI · PokerManic' });
 
 const match = shallowRef<BestHandMatch | null>(null);
 const selected = ref<number[]>([]);
+const sortMode = ref<HandSortMode>('rank');
+const sortOptions = [
+  { mode: 'dealt', label: 'Dealt order' },
+  { mode: 'rank', label: 'Rank' },
+  { mode: 'suit', label: 'Suit' },
+] as const;
 const playerHand = computed(() => match.value?.player.hand ?? []);
+const displayedCards = computed(() => sortHandForDisplay(playerHand.value, sortMode.value));
 const result = computed(() => match.value?.result);
 const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
 const preview = computed(() => {
@@ -101,12 +108,18 @@ function cardLabel(card: Card): string {
           <p class="text-sm text-muted" data-testid="best-hand-discards">{{ discardsLeft }} {{ discardsLeft === 1 ? 'discard' : 'discards' }} left</p>
         </div>
 
+        <div role="group" aria-label="Sort cards" class="flex flex-wrap gap-2">
+          <UButton v-for="{ mode, label } in sortOptions" :key="mode" size="sm" color="neutral"
+            :variant="sortMode === mode ? 'solid' : 'outline'" :aria-pressed="sortMode === mode"
+            @click="sortMode = mode">{{ label }}</UButton>
+        </div>
+
         <div class="grid grid-cols-5 justify-items-start gap-2 pt-3 [--card-width:min(100%,3.8rem)] sm:grid-cols-7 sm:[--card-width:min(100%,6.5rem)]"
           data-card-style="classic" data-suit-colors="standard" data-testid="best-hand-cards">
-          <PokerCard v-for="(card, index) in playerHand" :key="cardIdentity(card)"
-            :card="card" :selected="selected.includes(index)"
-            :disabled="selected.length === BEST_HAND_RULES.maxCards && !selected.includes(index)"
-            @toggle="toggleCard(index)" />
+          <PokerCard v-for="{ card, originalIndex } in displayedCards" :key="cardIdentity(card)"
+            :card="card" :selected="selected.includes(originalIndex)"
+            :disabled="selected.length === BEST_HAND_RULES.maxCards && !selected.includes(originalIndex)"
+            @toggle="toggleCard(originalIndex)" />
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
