@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BEST_HAND_RULES, advanceBestHandRound, commitBestHand, discardBestHandCards,
-  scoreBestHand, startBestHandMatch,
+  hitBestHand, scoreBestBlackjack, scoreBestHand, startBestHandMatch,
 } from '../src/index.js';
 import { chooseBestHandDiscard } from '../src/best-hand.js';
 
@@ -17,9 +17,82 @@ describe('Best Hand vs. AI', () => {
     expect(discarded.player.hand[3]).toEqual(match.player.drawPile[1]);
     expect(discarded.opponent).toEqual(match.opponent);
     expect(discarded.result).toBeNull();
-    const roundTwo = advanceBestHandRound(commitBestHand(discarded, [0]));
-    expect(roundTwo.player.hand).not.toEqual(match.player.hand);
-    expect(roundTwo.player.hand).toEqual(roundTwo.opponent.hand);
+    const completed = commitBestHand(discarded, [0]);
+    const roundTwo = advanceBestHandRound(completed);
+    expect(roundTwo.game).toBe('high-card');
+    expect(roundTwo.player.hand).toEqual(completed.player.drawPile.slice(0, 1));
+    expect(roundTwo.opponent.hand).toEqual(completed.opponent.drawPile.slice(0, 1));
+    expect(roundTwo.player.hand).not.toEqual(roundTwo.opponent.hand);
+    expect(roundTwo.player.drawPile).toEqual(completed.player.drawPile.slice(1));
+  });
+
+  it('opens with poker and varies the order of high card and blackjack by seed', () => {
+    const first = startBestHandMatch(0);
+    const second = startBestHandMatch(1);
+    expect(first.gameOrder.slice(0, 3)).toEqual(['poker', 'blackjack', 'high-card']);
+    expect(second.gameOrder.slice(0, 3)).toEqual(['poker', 'high-card', 'blackjack']);
+    expect(first.gameOrder).toHaveLength(BEST_HAND_RULES.rounds);
+  });
+
+  it('reveals identical high cards when both sides made the same discards and then carries on from that position', () => {
+    const initial = startBestHandMatch(1);
+    const reference = commitBestHand(initial, [0]);
+    const discards = reference.result!.opponentDiscards;
+    expect(discards).toHaveLength(2);
+    const mirrored = discards.reduce((match, group) => {
+      const indices = group.map(card => match.player.hand.findIndex(pick => pick.rank === card.rank && pick.suit === card.suit));
+      return discardBestHandCards(match, indices);
+    }, initial);
+    const completed = commitBestHand(mirrored, [0]);
+    const highCard = advanceBestHandRound(completed);
+    expect(highCard.game).toBe('high-card');
+    expect(highCard.player.hand).toEqual(highCard.opponent.hand);
+    expect(highCard.player.hand).toEqual(completed.player.drawPile.slice(0, 1));
+    expect(() => discardBestHandCards(highCard, [0])).toThrow('High Card has no discards.');
+    expect(() => commitBestHand(highCard, [0])).toThrow();
+    const revealed = commitBestHand(highCard);
+    expect(revealed.result?.outcome).toBe('draw');
+    const blackjack = advanceBestHandRound(revealed);
+    expect(blackjack.game).toBe('blackjack');
+    expect(blackjack.player.hand).toEqual(completed.player.drawPile.slice(1, 3));
+    expect(blackjack.player.hand).toEqual(blackjack.opponent.hand);
+  });
+
+  it('lets blackjack trade one card twice, then hit or stand using the same deck position', () => {
+    const round = advanceBestHandRound(commitBestHand(startBestHandMatch(0), [0]));
+    expect(round.game).toBe('blackjack');
+    expect(round.player.hand).toHaveLength(2);
+    expect(() => discardBestHandCards(round, [0, 1])).toThrow('Select one card');
+    const once = discardBestHandCards(round, [0]);
+    const twice = discardBestHandCards(once, [1]);
+    expect(twice.player.hand).toEqual(round.player.drawPile.slice(0, 2));
+    expect(twice.opponent).toEqual(round.opponent);
+    expect(() => discardBestHandCards(twice, [0])).toThrow('No discards remaining.');
+    const hit = hitBestHand(twice);
+    expect(hit.player.hand).toEqual(round.player.drawPile.slice(0, 3));
+    const complete = hit.result ? hit : commitBestHand(hit);
+    expect(complete.result?.player.cards).toEqual(hit.player.hand);
+    const highCard = advanceBestHandRound(complete);
+    expect(highCard.player.hand).toEqual(round.player.drawPile.slice(3, 4));
+    expect(highCard.opponent.hand).toEqual(complete.opponent.drawPile.slice(0, 1));
+  });
+
+  it('scores blackjack by total, softens aces, and draws on any equal non-bust total', () => {
+    const hand = [
+      { rank: 'A', suit: 'spades' }, { rank: 'A', suit: 'hearts' }, { rank: '9', suit: 'clubs' },
+    ] as const;
+    expect(scoreBestBlackjack(hand)).toMatchObject({ score: 21, cardPoints: 21 });
+    const round = advanceBestHandRound(commitBestHand(startBestHandMatch(0), [0]));
+    const twoCard21 = [{ rank: 'A', suit: 'clubs' }, { rank: 'K', suit: 'clubs' }] as const;
+    const player = { ...round.player, hand };
+    const opponent = { ...round.opponent, hand: twoCard21 };
+    expect(commitBestHand({ ...round, player, opponent }).result?.outcome).toBe('draw');
+
+    const bust = [
+      { rank: 'K', suit: 'spades' }, { rank: 'K', suit: 'hearts' }, { rank: '2', suit: 'spades' },
+    ] as const;
+    expect(scoreBestBlackjack(bust)).toMatchObject({ score: 22, cardPoints: 0, label: 'Bust' });
+    expect(commitBestHand({ ...round, player: { ...player, hand: bust }, opponent }).result?.outcome).toBe('opponent');
   });
 
   it('scores a full house once when overlapping trips and two pair use the same cards', () => {
@@ -118,7 +191,7 @@ describe('Best Hand vs. AI', () => {
         { rank: '2', suit: 'clubs' }, { rank: '3', suit: 'clubs' },
       ] as const;
       losing = commitBestHand({
-        ...losing, opponent: { ...losing.opponent, hand: winningHand },
+        ...losing, game: 'poker', opponent: { ...losing.opponent, hand: winningHand },
       }, [0]);
       expect(losing.opponentWins).toBe(round);
       if (round < 3) losing = advanceBestHandRound(losing);
@@ -128,6 +201,7 @@ describe('Best Hand vs. AI', () => {
 
     let tied = match;
     for (let round = 1; round <= BEST_HAND_RULES.rounds; round++) {
+      tied = { ...tied, game: 'poker' };
       const opponent = commitBestHand(tied, [0]).result!.opponent;
       const player = { ...tied.player, hand: opponent.cards };
       tied = commitBestHand({ ...tied, player }, player.hand.map((_, index) => index));

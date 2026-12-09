@@ -5,6 +5,8 @@ import { cardIdentity } from './modifiers.js';
 
 export const BEST_HAND_RULES = { handSize: 7, maxCards: 5, discards: 2, rounds: 5 } as const;
 type Outcome = 'player' | 'opponent' | 'draw';
+const ROUND_GAMES = ['poker', 'blackjack', 'high-card'] as const;
+type RoundGame = typeof ROUND_GAMES[number];
 
 interface Seat {
   readonly hand: readonly Card[];
@@ -15,6 +17,8 @@ interface Seat {
 export interface BestHandMatch {
   readonly seed: number;
   readonly round: number;
+  readonly game: RoundGame;
+  readonly gameOrder: readonly RoundGame[];
   readonly player: Seat;
   readonly opponent: Seat;
   readonly playerWins: number;
@@ -36,13 +40,14 @@ const CARD_POINTS: Record<Card['rank'], number> = {
 
 interface BestHandPlay {
   readonly cards: readonly Card[];
-  readonly score: BestHandScore;
+  readonly score: { readonly score: number; readonly label: string; readonly cardPoints: number };
 }
 
 interface BestHandRoundResult {
   readonly player: BestHandPlay;
   readonly opponent: BestHandPlay;
   readonly opponentDiscards: Seat['discards'];
+  readonly cardPointsBrokeTie: boolean;
   readonly outcome: Outcome;
 }
 
@@ -61,19 +66,38 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-function dealRound(seed: number, round: number) {
-  const random = seededRandom(seed ^ Math.imul(round, 0x9e3779b9));
-  const { hand, remainingDeck } = dealCards(shuffleDeck(createStandardDeck(), random), BEST_HAND_RULES.handSize);
-  return {
-    player: { hand, drawPile: remainingDeck, discards: [] },
-    opponent: { hand: [...hand], drawPile: [...remainingDeck], discards: [] },
+const OPENING_CARDS: Record<RoundGame, number> = {
+  poker: BEST_HAND_RULES.handSize, blackjack: 2, 'high-card': 1,
+};
+
+function dealRound(playerDeck: readonly Card[], opponentDeck: readonly Card[], gameOrder: readonly RoundGame[], round: number) {
+  const game = gameOrder[round - 1]!;
+  const dealSeat = (deck: readonly Card[]): Seat => {
+    const { hand, remainingDeck } = dealCards(deck, OPENING_CARDS[game]);
+    return { hand, drawPile: remainingDeck, discards: [] };
   };
+  return { game, player: dealSeat(playerDeck), opponent: dealSeat(opponentDeck) };
+}
+
+function reservedCards(match: BestHandMatch): number {
+  return match.gameOrder.slice(match.round).reduce((count, game) => count + OPENING_CARDS[game], 0);
+}
+
+export function bestHandDrawsRemaining(match: BestHandMatch): number {
+  return match.player.drawPile.length - reservedCards(match);
 }
 
 export function startBestHandMatch(seed: number): BestHandMatch {
   const round = 1;
+  const randomGames = seededRandom(seed ^ 0x27d4eb2d);
+  const gameOrder: RoundGame[] = [
+    'poker', ...shuffleDeck(['blackjack', 'high-card'] as const, randomGames),
+    ...shuffleDeck(ROUND_GAMES, randomGames),
+  ];
+  const matchGames = gameOrder.slice(0, BEST_HAND_RULES.rounds);
+  const deck = shuffleDeck(createStandardDeck(), seededRandom(seed ^ 0x9e3779b9));
   return {
-    seed, round, ...dealRound(seed, round),
+    seed, round, gameOrder: matchGames, ...dealRound(deck, deck, matchGames, round),
     playerWins: 0, opponentWins: 0, playerCardPoints: 0, opponentCardPoints: 0,
     result: null, outcome: null,
   };
@@ -96,6 +120,25 @@ export function scoreBestHand(cards: readonly Card[]): BestHandScore {
   return best;
 }
 
+export function scoreBestBlackjack(cards: readonly Card[]) {
+  let total = cards.reduce((sum, card) => sum + CARD_POINTS[card.rank], 0);
+  let softAces = cards.filter(card => card.rank === 'A').length;
+  while (total > 21 && softAces > 0) {
+    total -= 10;
+    softAces--;
+  }
+  const bust = total > 21;
+  return {
+    score: total,
+    label: bust ? 'Bust' : total === 21 ? 'Twenty-one' : softAces > 0 ? 'Soft hand' : 'Blackjack hand',
+    cardPoints: bust ? 0 : total,
+  };
+}
+
+function scoreHighCard(card: Card) {
+  return { score: CARD_RANKS.indexOf(card.rank) + 2, label: card.rank + ' high', cardPoints: CARD_POINTS[card.rank] };
+}
+
 function validateSelection(hand: readonly Card[], indices: readonly number[]): void {
   if (indices.length < 1 || indices.length > BEST_HAND_RULES.maxCards ||
     new Set(indices).size !== indices.length ||
@@ -113,6 +156,7 @@ function replaceCards(hand: readonly Card[], indices: readonly number[], replace
 function discard(seat: Seat, indices: readonly number[]): Seat {
   validateSelection(seat.hand, indices);
   if (seat.discards.length >= BEST_HAND_RULES.discards) throw new Error('No discards remaining.');
+  if (indices.length > seat.drawPile.length) throw new Error('Not enough cards to discard.');
   return {
     hand: replaceCards(seat.hand, indices, seat.drawPile),
     drawPile: seat.drawPile.slice(indices.length),
@@ -122,10 +166,30 @@ function discard(seat: Seat, indices: readonly number[]): Seat {
 
 export function discardBestHandCards(match: BestHandMatch, indices: readonly number[]): BestHandMatch {
   if (match.result) throw new Error('This round is complete.');
-  return { ...match, player: discard(match.player, indices) };
+  if (match.game === 'high-card') throw new Error('High Card has no discards.');
+  if (match.game === 'blackjack' && indices.length !== 1) throw new RangeError('Select one card to discard.');
+  if (indices.length > bestHandDrawsRemaining(match)) throw new Error('Not enough cards to discard.');
+  const next = { ...match, player: discard(match.player, indices) };
+  return match.game === 'blackjack' && scoreBestBlackjack(next.player.hand).score > 21
+    ? commitBestHand(next) : next;
 }
 
-export function chooseBestHandDiscard(view: OpponentView, random: () => number): number[] {
+function hit(seat: Seat): Seat {
+  const { hand, remainingDeck } = dealCards(seat.drawPile, 1);
+  return { ...seat, hand: [...seat.hand, ...hand], drawPile: remainingDeck };
+}
+
+export function hitBestHand(match: BestHandMatch): BestHandMatch {
+  if (match.game !== 'blackjack' || match.result || bestHandDrawsRemaining(match) === 0 || scoreBestBlackjack(match.player.hand).score >= 21) {
+    throw new Error('You cannot hit now.');
+  }
+  const next = { ...match, player: hit(match.player) };
+  return scoreBestBlackjack(next.player.hand).score > 21 ? commitBestHand(next) : next;
+}
+
+export function chooseBestHandDiscard(
+  view: OpponentView, random: () => number, maxCards: number = BEST_HAND_RULES.maxCards,
+): number[] {
   const { hand, discards } = view;
   const seen = new Set([...hand, ...discards.flat()].map(cardIdentity));
   const unseen = createStandardDeck().filter(card => !seen.has(cardIdentity(card)));
@@ -157,7 +221,7 @@ export function chooseBestHandDiscard(view: OpponentView, random: () => number):
   let highestScore = current.score * samples.length;
   let highestCardPoints = current.cardPoints * samples.length;
   for (const indices of candidates.values()) {
-    if (indices.length < 1 || indices.length > BEST_HAND_RULES.maxCards) continue;
+    if (indices.length < 1 || indices.length > maxCards) continue;
     const estimates = samples.map(sample => scoreBestHand(replaceCards(hand, indices, sample)));
     const score = estimates.reduce((sum, hand) => sum + hand.score, 0);
     const cardPoints = estimates.reduce((sum, hand) => sum + hand.cardPoints, 0);
@@ -177,15 +241,52 @@ function compareScores(player: number, opponent: number, playerCardPoints: numbe
   return playerCardPoints > opponentCardPoints ? 'player' : 'opponent';
 }
 
-export function commitBestHand(match: BestHandMatch, indices: readonly number[]): BestHandMatch {
+function playBlackjackOpponent(seat: Seat, reserved: number): Seat {
+  while (seat.discards.length < BEST_HAND_RULES.discards && seat.drawPile.length > reserved &&
+    scoreBestBlackjack(seat.hand).score < 18) {
+    const seen = new Set([...seat.hand, ...seat.discards.flat()].map(cardIdentity));
+    const unseen = createStandardDeck().filter(card => !seen.has(cardIdentity(card)));
+    let discardIndex = -1;
+    let highest = scoreBestBlackjack(seat.hand).cardPoints * unseen.length;
+    seat.hand.forEach((_, index) => {
+      const total = unseen.reduce((sum, card) =>
+        sum + scoreBestBlackjack(replaceCards(seat.hand, [index], [card])).cardPoints, 0);
+      if (total > highest) {
+        highest = total;
+        discardIndex = index;
+      }
+    });
+    if (discardIndex === -1) break;
+    seat = discard(seat, [discardIndex]);
+  }
+  while (scoreBestBlackjack(seat.hand).score < 17 && seat.drawPile.length > reserved) seat = hit(seat);
+  return seat;
+}
+
+export function commitBestHand(match: BestHandMatch, indices: readonly number[] = []): BestHandMatch {
   if (match.result) throw new Error('This round is complete.');
+  if (match.game !== 'poker' && indices.length) throw new RangeError('This game plays the entire hand.');
+  if (match.game === 'high-card') {
+    const player = { cards: match.player.hand, score: scoreHighCard(match.player.hand[0]!) };
+    const opponent = { cards: match.opponent.hand, score: scoreHighCard(match.opponent.hand[0]!) };
+    return finishRound(match, player, opponent, match.opponent, compareScores(player.score.score, opponent.score.score, 0, 0));
+  }
+  if (match.game === 'blackjack') {
+    const seat = playBlackjackOpponent(match.opponent, reservedCards(match));
+    const player = { cards: match.player.hand, score: scoreBestBlackjack(match.player.hand) };
+    const opponent = { cards: seat.hand, score: scoreBestBlackjack(seat.hand) };
+    return finishRound(match, player, opponent, seat,
+      compareScores(player.score.cardPoints, opponent.score.cardPoints, 0, 0));
+  }
   validateSelection(match.player.hand, indices);
   const playerCards = match.player.hand.filter((_, index) => indices.includes(index));
   const player = { cards: playerCards, score: scoreBestHand(playerCards) };
   const random = seededRandom(match.seed ^ Math.imul(match.round, 0x85ebca6b));
   let opponentSeat = match.opponent;
-  while (opponentSeat.discards.length < BEST_HAND_RULES.discards) {
-    const chosen = chooseBestHandDiscard({ hand: opponentSeat.hand, discards: opponentSeat.discards }, random);
+  const reserved = reservedCards(match);
+  while (opponentSeat.discards.length < BEST_HAND_RULES.discards && opponentSeat.drawPile.length > reserved) {
+    const chosen = chooseBestHandDiscard({ hand: opponentSeat.hand, discards: opponentSeat.discards }, random,
+      Math.min(BEST_HAND_RULES.maxCards, opponentSeat.drawPile.length - reserved));
     if (!chosen.length) break;
     opponentSeat = discard(opponentSeat, chosen);
   }
@@ -193,6 +294,18 @@ export function commitBestHand(match: BestHandMatch, indices: readonly number[])
   const opponentCards = best.scoringCardIndices.map(index => opponentSeat.hand[index]!);
   const opponent = { cards: opponentCards, score: scoreBestHand(opponentCards) };
   const outcome = compareScores(player.score.score, opponent.score.score, player.score.cardPoints, opponent.score.cardPoints);
+  const cardPointsBrokeTie = player.score.score === opponent.score.score && outcome !== 'draw';
+  return finishRound(match, player, opponent, opponentSeat, outcome, cardPointsBrokeTie);
+}
+
+function finishRound(
+  match: BestHandMatch,
+  player: BestHandPlay,
+  opponent: BestHandPlay,
+  opponentSeat: Seat,
+  outcome: Outcome,
+  cardPointsBrokeTie = false,
+): BestHandMatch {
   const playerWins = match.playerWins + Number(outcome === 'player');
   const opponentWins = match.opponentWins + Number(outcome === 'opponent');
   const playerCardPoints = match.playerCardPoints + player.score.cardPoints;
@@ -200,8 +313,8 @@ export function commitBestHand(match: BestHandMatch, indices: readonly number[])
   const remainingRounds = BEST_HAND_RULES.rounds - match.round;
   const complete = remainingRounds === 0 || Math.abs(playerWins - opponentWins) > remainingRounds;
   return {
-    ...match, playerWins, opponentWins, playerCardPoints, opponentCardPoints,
-    result: { player, opponent, opponentDiscards: opponentSeat.discards, outcome },
+    ...match, opponent: opponentSeat, playerWins, opponentWins, playerCardPoints, opponentCardPoints,
+    result: { player, opponent, opponentDiscards: opponentSeat.discards, outcome, cardPointsBrokeTie },
     outcome: complete ? compareScores(playerWins, opponentWins, playerCardPoints, opponentCardPoints) : null,
   };
 }
@@ -209,5 +322,5 @@ export function commitBestHand(match: BestHandMatch, indices: readonly number[])
 export function advanceBestHandRound(match: BestHandMatch): BestHandMatch {
   if (!match.result || match.outcome) throw new Error('There is no next round.');
   const round = match.round + 1;
-  return { ...match, round, ...dealRound(match.seed, round), result: null };
+  return { ...match, round, ...dealRound(match.player.drawPile, match.opponent.drawPile, match.gameOrder, round), result: null };
 }

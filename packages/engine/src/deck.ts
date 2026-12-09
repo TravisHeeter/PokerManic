@@ -12,10 +12,10 @@ export function createStandardDeck(): Card[] {
  * Fisher–Yates gives an unbiased permutation when random() is uniform in [0, 1).
  * Inject random() in tests to make results deterministic.
  */
-export function shuffleDeck(
-  deck: readonly Card[],
+export function shuffleDeck<T>(
+  deck: readonly T[],
   random: () => number = Math.random,
-): Card[] {
+): T[] {
   const shuffled = [...deck];
 
   for (let index = shuffled.length - 1; index > 0; index--) {
