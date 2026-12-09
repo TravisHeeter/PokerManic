@@ -49,6 +49,7 @@ function applyRoundResult(next: BestHandMatch) {
 
 const selected = ref<number[]>([]);
 const sortMode = ref<HandSortMode>('rank');
+const resultSortMode = ref<HandSortMode>('dealt');
 const sortOptions = [
   { mode: 'dealt', label: 'Dealt order' },
   { mode: 'rank', label: 'Rank' },
@@ -278,6 +279,12 @@ function cardLabel(card: Card): string {
             Match card points · You {{ match.playerCardPoints }} · AI {{ match.opponentCardPoints }}
           </p>
         </div>
+        <div v-if="revealedPlays.some(({ play }) => play.cards.length > 1)"
+          role="group" aria-label="Sort revealed cards" class="flex flex-wrap gap-2">
+          <UButton v-for="{ mode, label } in sortOptions" :key="mode" size="sm" color="neutral"
+            :variant="resultSortMode === mode ? 'solid' : 'outline'" :aria-pressed="resultSortMode === mode"
+            @click="resultSortMode = mode">{{ label }}</UButton>
+        </div>
         <div class="grid gap-3 sm:grid-cols-2">
           <section v-for="{ label, play } in revealedPlays" :key="label" :aria-label="label + ' played'"
             class="space-y-3 rounded-xl border border-default bg-elevated/30 p-4">
@@ -289,7 +296,7 @@ function cardLabel(card: Card): string {
               {{ play.score.label }}<template v-if="match.game === 'poker'"> · {{ play.score.cardPoints }} card points</template>
             </p>
             <ul class="flex flex-wrap gap-1.5" aria-label="Revealed cards">
-              <li v-for="card in play.cards" :key="cardIdentity(card)"
+              <li v-for="{ card } in sortHandForDisplay(play.cards, resultSortMode)" :key="cardIdentity(card)"
                 class="flex h-14 w-10 flex-col items-center justify-center gap-1 rounded-md border border-stone-300 bg-stone-50 shadow-sm sm:h-16 sm:w-12"
                 :style="{ color: suitColors[card.suit] }">
                 <span class="sr-only">{{ card.rank }} of {{ card.suit }}</span>
