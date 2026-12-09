@@ -34,7 +34,7 @@ describe('Best Hand vs. AI', () => {
     expect(first.gameOrder).toHaveLength(BEST_HAND_RULES.rounds);
   });
 
-  it('reveals identical high cards when both sides made the same discards and then carries on from that position', () => {
+  it('replaces a scheduled high-card round when both sides made the same discards', () => {
     const initial = startBestHandMatch(1);
     const reference = commitBestHand(initial, [0]);
     const discards = reference.result!.opponentDiscards;
@@ -44,17 +44,11 @@ describe('Best Hand vs. AI', () => {
       return discardBestHandCards(match, indices);
     }, initial);
     const completed = commitBestHand(mirrored, [0]);
-    const highCard = advanceBestHandRound(completed);
-    expect(highCard.game).toBe('high-card');
-    expect(highCard.player.hand).toEqual(highCard.opponent.hand);
-    expect(highCard.player.hand).toEqual(completed.player.drawPile.slice(0, 1));
-    expect(() => discardBestHandCards(highCard, [0])).toThrow('High Card has no discards.');
-    expect(() => commitBestHand(highCard, [0])).toThrow();
-    const revealed = commitBestHand(highCard);
-    expect(revealed.result?.outcome).toBe('draw');
-    const blackjack = advanceBestHandRound(revealed);
+    expect(completed.discardDifference).toBe(0);
+    expect(completed.gameOrder[1]).toBe('high-card');
+    const blackjack = advanceBestHandRound(completed);
     expect(blackjack.game).toBe('blackjack');
-    expect(blackjack.player.hand).toEqual(completed.player.drawPile.slice(1, 3));
+    expect(blackjack.player.hand).toEqual(completed.player.drawPile.slice(0, 2));
     expect(blackjack.player.hand).toEqual(blackjack.opponent.hand);
   });
 

@@ -104,7 +104,7 @@ function cardLabel(card: Card): string {
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
       <p class="max-w-xl text-muted">
-        Open with Poker, then play Blackjack and High Card in a shuffled order. You and the AI each draw from your own copy of the same shuffled deck throughout the match.
+        Open with Poker. You and the AI each draw from your own copy of the same shuffled deck. High Card only comes up when you’ve discarded different numbers of cards and are at different points in the deck.
       </p>
     </header>
 
