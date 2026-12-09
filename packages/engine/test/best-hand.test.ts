@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   BEST_HAND_RULES, advanceBestHandRound, commitBestHand, discardBestHandCards,
-  hitBestHand, scoreBestBlackjack, scoreBestHand, startBestHandMatch,
+  hitBestHand, scoreBestBlackjack, scoreBestGolf, scoreBestHand, startBestHandMatch, type BestHandMatch,
 } from '../src/index.js';
 import { chooseBestHandDiscard } from '../src/best-hand.js';
 
+function startWithGames(seed: number, ...games: BestHandMatch['gameOrder'][number][]): BestHandMatch {
+  const match = startBestHandMatch(seed);
+  return { ...match, gameOrder: ['poker', ...games, ...match.gameOrder.slice(games.length + 1)] };
+}
+
 describe('Best Hand vs. AI', () => {
   it('shares each seeded deal and consumes replacements independently', () => {
-    const match = startBestHandMatch(66);
-    expect(match).toEqual(startBestHandMatch(66));
+    expect(startBestHandMatch(66)).toEqual(startBestHandMatch(66));
+    const match = startWithGames(66, 'high-card');
     expect(match.player.hand).toHaveLength(7);
     expect(match.player.hand).toEqual(match.opponent.hand);
     expect(match.player.drawPile).toEqual(match.opponent.drawPile);
@@ -26,16 +31,20 @@ describe('Best Hand vs. AI', () => {
     expect(roundTwo.player.drawPile).toEqual(completed.player.drawPile.slice(1));
   });
 
-  it('opens with poker and varies the order of high card and blackjack by seed', () => {
-    const first = startBestHandMatch(0);
-    const second = startBestHandMatch(1);
-    expect(first.gameOrder.slice(0, 3)).toEqual(['poker', 'blackjack', 'high-card']);
-    expect(second.gameOrder.slice(0, 3)).toEqual(['poker', 'high-card', 'blackjack']);
-    expect(first.gameOrder).toHaveLength(BEST_HAND_RULES.rounds);
+  it('opens with poker and shuffles blackjack, high card, and golf into the rotation', () => {
+    const orders = new Set();
+    for (const seed of [0, 1, 2, 3, 4, 5]) {
+      const { gameOrder } = startBestHandMatch(seed);
+      expect(gameOrder[0]).toBe('poker');
+      expect(new Set(gameOrder.slice(1, 4))).toEqual(new Set(['blackjack', 'high-card', 'golf']));
+      expect(gameOrder).toHaveLength(BEST_HAND_RULES.rounds);
+      orders.add(gameOrder.slice(1, 4).join(','));
+    }
+    expect(orders.size).toBeGreaterThan(1);
   });
 
   it('replaces a scheduled high-card round when both sides made the same discards', () => {
-    const initial = startBestHandMatch(1);
+    const initial = startWithGames(1, 'high-card');
     const reference = commitBestHand(initial, [0]);
     const discards = reference.result!.opponentDiscards;
     expect(discards).toHaveLength(2);
@@ -53,7 +62,7 @@ describe('Best Hand vs. AI', () => {
   });
 
   it('keeps blackjack hit-or-stand for both sides and carries drawn cards into high card', () => {
-    const round = advanceBestHandRound(commitBestHand(startBestHandMatch(0), [0]));
+    const round = advanceBestHandRound(commitBestHand(startWithGames(0, 'blackjack', 'high-card'), [0]));
     expect(round.game).toBe('blackjack');
     expect(round.player.hand).toHaveLength(2);
     expect(() => discardBestHandCards(round, [0])).toThrow('Blackjack has no discards.');
@@ -74,7 +83,7 @@ describe('Best Hand vs. AI', () => {
       { rank: 'A', suit: 'spades' }, { rank: 'A', suit: 'hearts' }, { rank: '9', suit: 'clubs' },
     ] as const;
     expect(scoreBestBlackjack(hand)).toMatchObject({ score: 21, cardPoints: 21 });
-    const round = advanceBestHandRound(commitBestHand(startBestHandMatch(0), [0]));
+    const round = advanceBestHandRound(commitBestHand(startWithGames(0, 'blackjack', 'high-card'), [0]));
     const twoCard21 = [{ rank: 'A', suit: 'clubs' }, { rank: 'K', suit: 'clubs' }] as const;
     const player = { ...round.player, hand };
     const opponent = { ...round.opponent, hand: twoCard21 };
@@ -85,6 +94,29 @@ describe('Best Hand vs. AI', () => {
     ] as const;
     expect(scoreBestBlackjack(bust)).toMatchObject({ score: 22, cardPoints: 0, label: 'Bust' });
     expect(commitBestHand({ ...round, player: { ...player, hand: bust }, opponent }).result?.outcome).toBe('opponent');
+  });
+
+  it('deals five cards in golf, allows two discards, and awards the round to the lower total', () => {
+    const round = advanceBestHandRound(commitBestHand(startWithGames(66, 'golf'), [0]));
+    expect(round.game).toBe('golf');
+    expect(round.player.hand).toHaveLength(5);
+    expect(round.opponent.hand).toHaveLength(5);
+    const once = discardBestHandCards(round, [0, 1]);
+    const twice = discardBestHandCards(once, [0]);
+    expect(twice.player.hand[0]).toEqual(round.player.drawPile[2]);
+    expect(() => discardBestHandCards(twice, [0])).toThrow('No discards remaining.');
+
+    const low = [{ suit: 'clubs', rank: '2' }, { suit: 'clubs', rank: '3' }, { suit: 'hearts', rank: '4' },
+      { suit: 'spades', rank: '5' }, { suit: 'hearts', rank: '6' }] as const;
+    const high = [{ suit: 'spades', rank: 'A' }, { suit: 'hearts', rank: 'K' }, { suit: 'clubs', rank: 'Q' },
+      { suit: 'spades', rank: 'J' }, { suit: 'diamonds', rank: '10' }] as const;
+    expect(scoreBestGolf(high)).toMatchObject({ total: 51, score: 49 });
+    const result = commitBestHand({
+      ...twice,
+      player: { ...twice.player, hand: low },
+      opponent: { ...twice.opponent, hand: high, discards: [[], []] },
+    }).result;
+    expect(result).toMatchObject({ outcome: 'player', player: { score: { score: 80 } }, opponent: { score: { score: 49 } } });
   });
 
   it('scores a full house once when overlapping trips and two pair use the same cards', () => {

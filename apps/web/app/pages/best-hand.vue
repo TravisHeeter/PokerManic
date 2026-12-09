@@ -2,7 +2,7 @@
 import type { Card } from '@pokermanic/contracts';
 import {
   BEST_HAND_RULES, advanceBestHandRound, bestHandDrawsRemaining, cardIdentity, commitBestHand, discardBestHandCards,
-  hitBestHand, scoreBestBlackjack, scoreBestHand, sortHandForDisplay, startBestHandMatch,
+  hitBestHand, scoreBestBlackjack, scoreBestGolf, scoreBestHand, sortHandForDisplay, startBestHandMatch,
   type BestHandMatch, type HandSortMode,
 } from '@pokermanic/engine';
 
@@ -20,6 +20,7 @@ const gameDetails = {
   poker: { title: 'Best Poker Hand', rules: 'Draw seven cards from your deck. Take up to two discards, then play up to five cards. Card points break equal scores. Face cards count 10 and aces 11.' },
   blackjack: { title: 'Best Blackjack Hand', rules: 'Get closest to 21 without going over. Hit to draw or stand to play your hand. Equal totals draw.' },
   'high-card': { title: 'High Card', rules: 'Each side reveals the next card from their deck. Highest rank wins, with ace high. Equal ranks draw.' },
+  golf: { title: 'Golf', rules: 'Keep your five-card total as low as possible. You can swap selected cards up to twice. Your score is 100 minus your total. Face cards count 10 and aces 11.' },
 } as const;
 const game = computed(() => match.value ? gameDetails[match.value.game] : null);
 const playerHand = computed(() => match.value?.player.hand ?? []);
@@ -28,6 +29,7 @@ const result = computed(() => match.value?.result);
 const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
 const drawsLeft = computed(() => match.value ? bestHandDrawsRemaining(match.value) : 0);
 const blackjack = computed(() => match.value?.game === 'blackjack' ? scoreBestBlackjack(playerHand.value) : null);
+const golf = computed(() => match.value?.game === 'golf' ? scoreBestGolf(playerHand.value) : null);
 const preview = computed(() => {
   if (match.value?.game !== 'poker') return null;
   const cards = playerHand.value.filter((_, index) => selected.value.includes(index));
@@ -104,7 +106,7 @@ function cardLabel(card: Card): string {
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
       <p class="max-w-xl text-muted">
-        Open with Poker. You and the AI each draw from your own copy of the same shuffled deck. High Card only comes up when you’ve discarded different numbers of cards and are at different points in the deck.
+        Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. High Card only comes up when your discard counts and deck positions differ.
       </p>
     </header>
 
@@ -160,7 +162,7 @@ function cardLabel(card: Card): string {
             <UButton icon="i-lucide-hand" @click="commitSelection">Stand</UButton>
           </template>
           <template v-else>
-            <UButton :disabled="!preview" icon="i-lucide-play" @click="commitSelection">Play hand</UButton>
+            <UButton :disabled="!golf && !preview" icon="i-lucide-play" @click="commitSelection">Play hand</UButton>
             <UButton :disabled="!selected.length || !discardsLeft || selected.length > drawsLeft" variant="outline" color="neutral"
               icon="i-lucide-trash-2" @click="discardSelection">Discard</UButton>
             <UButton v-if="selected.length" variant="ghost" color="neutral" @click="selected = []">Clear</UButton>
@@ -168,6 +170,7 @@ function cardLabel(card: Card): string {
         </div>
         <p aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
           <template v-if="blackjack">{{ blackjack.label }} · {{ blackjack.score }} points</template>
+          <template v-else-if="golf">{{ golf.total }} card points · Score {{ golf.score }}</template>
           <template v-else-if="preview">
             {{ preview.label }} · {{ preview.score }} points · {{ preview.cardPoints }} card points
           </template>
@@ -202,7 +205,7 @@ function cardLabel(card: Card): string {
             </div>
           </section>
         </div>
-        <div v-if="match.game === 'poker'" data-testid="best-hand-ai-discards" class="text-sm text-muted">
+        <div v-if="match.game === 'poker' || match.game === 'golf'" data-testid="best-hand-ai-discards" class="text-sm text-muted">
           <p v-if="!result.opponentDiscards.length">AI used no discards.</p>
           <template v-else>
             <p class="font-medium text-default">AI discards</p>

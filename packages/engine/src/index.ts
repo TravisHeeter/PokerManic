@@ -38,6 +38,6 @@ export type { MateriaProgress } from './materia-progression.js';
 
 export {
   BEST_HAND_RULES, startBestHandMatch, discardBestHandCards, scoreBestHand,
-  commitBestHand, advanceBestHandRound, bestHandDrawsRemaining, hitBestHand, scoreBestBlackjack,
+  commitBestHand, advanceBestHandRound, bestHandDrawsRemaining, hitBestHand, scoreBestBlackjack, scoreBestGolf,
 } from './best-hand.js';
 export type { BestHandMatch } from './best-hand.js';
