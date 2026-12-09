@@ -187,10 +187,9 @@ function cardLabel(card: Card): string {
           </template>
         </div>
         <p v-if="!blackjack" id="best-hand-discard-help" aria-live="polite" class="text-sm text-muted">
-          <span class="font-semibold text-default">Up to {{ discardCapacity }} {{ discardCapacity === 1 ? 'card' : 'cards' }} per discard.</span>
+          <span class="font-semibold text-default">Discard Pool: {{ selected.length ? `${selected.length}/${redrawsLeft}` : redrawsLeft }}</span>
           <span v-if="lastDiscardCount && !selected.length" class="block">
             Last discard replaced {{ lastDiscardCount }} {{ lastDiscardCount === 1 ? 'card' : 'cards' }}.
-            {{ redrawsLeft }} redraws left this match.
           </span>
           {{ discardBlockReason || `Discarding ${selected.length} will use ${selected.length} ${selected.length === 1 ? 'redraw' : 'redraws'}.` }}
         </p>
