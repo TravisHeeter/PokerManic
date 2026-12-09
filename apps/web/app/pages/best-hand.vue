@@ -29,12 +29,15 @@ const result = computed(() => match.value?.result);
 const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
 const redrawsLeft = computed(() => match.value?.player.redrawsLeft ?? 0);
 const drawsLeft = computed(() => match.value ? bestHandDrawsRemaining(match.value) : 0);
+const discardCapacity = computed(() => discardsLeft.value > 0
+  ? Math.max(0, Math.min(BEST_HAND_RULES.maxCards, playerHand.value.length, drawsLeft.value, redrawsLeft.value))
+  : 0);
 const discardBlockReason = computed(() => {
   if (!discardsLeft.value) return 'You’ve used both discard actions this round.';
   if (!redrawsLeft.value) return 'You’ve used all eight redraws for this match.';
   if (!drawsLeft.value) return 'The remaining cards are reserved for later rounds.';
   if (!selected.value.length) return 'Select the cards you want to replace.';
-  const limit = Math.min(drawsLeft.value, redrawsLeft.value);
+  const limit = discardCapacity.value;
   if (selected.value.length > limit) {
     return `You selected ${selected.value.length} cards. Select ${limit} or fewer to discard.`;
   }
@@ -183,6 +186,7 @@ function cardLabel(card: Card): string {
           </template>
         </div>
         <p v-if="!blackjack" id="best-hand-discard-help" aria-live="polite" class="text-sm text-muted">
+          <span class="font-semibold text-default">{{ discardCapacity }} {{ discardCapacity === 1 ? 'card' : 'cards' }} available to discard.</span>
           {{ discardBlockReason || `Discarding ${selected.length} will use ${selected.length} ${selected.length === 1 ? 'redraw' : 'redraws'}.` }}
         </p>
         <p aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
@@ -215,11 +219,15 @@ function cardLabel(card: Card): string {
             <p class="text-sm text-muted">
               {{ play.score.label }}<template v-if="match.game === 'poker'"> · {{ play.score.cardPoints }} card points</template>
             </p>
-            <div class="flex flex-wrap gap-1.5" data-card-style="classic">
-              <div v-for="card in play.cards" :key="cardIdentity(card)" class="w-10 sm:w-12">
-                <PokerCard :card="card" :custom-color="suitColors[card.suit]" variant="preview" />
-              </div>
-            </div>
+            <ul class="flex flex-wrap gap-1.5" aria-label="Revealed cards">
+              <li v-for="card in play.cards" :key="cardIdentity(card)"
+                class="flex h-14 w-10 flex-col items-center justify-center gap-1 rounded-md border border-stone-300 bg-stone-50 shadow-sm sm:h-16 sm:w-12"
+                :style="{ color: suitColors[card.suit] }">
+                <span class="sr-only">{{ card.rank }} of {{ card.suit }}</span>
+                <span aria-hidden="true" class="font-serif text-lg leading-none font-bold">{{ card.rank }}</span>
+                <span aria-hidden="true" class="pm-card-suit text-xl leading-none">{{ suitSymbols[card.suit] }}</span>
+              </li>
+            </ul>
           </section>
         </div>
         <div v-if="match.game === 'poker' || match.game === 'golf'" data-testid="best-hand-ai-discards" class="text-sm text-muted">
