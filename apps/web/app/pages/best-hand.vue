@@ -159,8 +159,33 @@ function cardLabel(card: Card): string {
 
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
-      <p class="text-sm font-semibold" aria-live="polite">Match record · {{ matchRecord.wins }} wins · {{ matchRecord.losses }} losses · {{ matchRecord.draws }} draws</p>
-      <p class="text-sm font-semibold" aria-live="polite">Game record · {{ matchRecord.games.wins }} wins · {{ matchRecord.games.losses }} losses · {{ matchRecord.games.draws }} draws</p>
+      <div aria-live="polite" class="max-w-xs overflow-hidden rounded-lg border border-default">
+        <table class="w-full text-center text-sm tabular-nums">
+          <caption class="sr-only">Best Hand records</caption>
+          <thead class="bg-elevated text-muted">
+            <tr>
+              <th scope="col" class="px-3 py-2 text-left"><span class="sr-only">Record</span></th>
+              <th scope="col" class="border-l border-default px-3 py-2"><abbr title="Wins" class="no-underline">W</abbr></th>
+              <th scope="col" class="border-l border-default px-3 py-2"><abbr title="Losses" class="no-underline">L</abbr></th>
+              <th scope="col" class="border-l border-default px-3 py-2"><abbr title="Draws" class="no-underline">D</abbr></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t border-default">
+              <th scope="row" class="px-3 py-2 text-left font-semibold">Match</th>
+              <td class="border-l border-default px-3 py-2">{{ matchRecord.wins }}</td>
+              <td class="border-l border-default px-3 py-2">{{ matchRecord.losses }}</td>
+              <td class="border-l border-default px-3 py-2">{{ matchRecord.draws }}</td>
+            </tr>
+            <tr class="border-t border-default">
+              <th scope="row" class="px-3 py-2 text-left font-semibold">Games</th>
+              <td class="border-l border-default px-3 py-2">{{ matchRecord.games.wins }}</td>
+              <td class="border-l border-default px-3 py-2">{{ matchRecord.games.losses }}</td>
+              <td class="border-l border-default px-3 py-2">{{ matchRecord.games.draws }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p class="max-w-xl text-muted">
         Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side can replace up to {{ BEST_HAND_RULES.redrawBudget }} cards per match across Poker, Golf, and Blackjack. High Card only comes up when your discard counts and deck positions differ.
       </p>
