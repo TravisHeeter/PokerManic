@@ -10,7 +10,8 @@ useHead({ title: 'Best Hand vs. AI · PokerManic' });
 
 const match = shallowRef<BestHandMatch | null>(null);
 const recordKey = 'pokermanic.best-hand.record.v1';
-const matchRecord = ref({ wins: 0, losses: 0, draws: 0 });
+const matchRecord = ref({ wins: 0, losses: 0, draws: 0, games: { wins: 0, losses: 0, draws: 0 } });
+const outcomeCounter = { player: 'wins', opponent: 'losses', draw: 'draws' } as const;
 
 onMounted(() => {
   try {
@@ -21,6 +22,11 @@ onMounted(() => {
         wins: stored.wins,
         losses: stored.losses,
         draws: Number.isSafeInteger(stored.draws) && stored.draws >= 0 ? stored.draws : 0,
+        games: {
+          wins: Number.isSafeInteger(stored.games?.wins) && stored.games.wins >= 0 ? stored.games.wins : 0,
+          losses: Number.isSafeInteger(stored.games?.losses) && stored.games.losses >= 0 ? stored.games.losses : 0,
+          draws: Number.isSafeInteger(stored.games?.draws) && stored.games.draws >= 0 ? stored.games.draws : 0,
+        },
       };
     }
   } catch {
@@ -29,11 +35,11 @@ onMounted(() => {
 });
 
 function applyRoundResult(next: BestHandMatch) {
-  const previousOutcome = match.value?.outcome;
+  const previous = match.value;
   match.value = next;
-  if (previousOutcome || !next.outcome) return;
-  const side = next.outcome === 'player' ? 'wins' : next.outcome === 'opponent' ? 'losses' : 'draws';
-  matchRecord.value[side]++;
+  if (previous?.result || !next.result) return;
+  matchRecord.value.games[outcomeCounter[next.result.outcome]]++;
+  if (next.outcome && !previous?.outcome) matchRecord.value[outcomeCounter[next.outcome]]++;
   try {
     localStorage.setItem(recordKey, JSON.stringify(matchRecord.value));
   } catch {
@@ -154,6 +160,7 @@ function cardLabel(card: Card): string {
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
       <p class="text-sm font-semibold" aria-live="polite">Match record · {{ matchRecord.wins }} wins · {{ matchRecord.losses }} losses · {{ matchRecord.draws }} draws</p>
+      <p class="text-sm font-semibold" aria-live="polite">Game record · {{ matchRecord.games.wins }} wins · {{ matchRecord.games.losses }} losses · {{ matchRecord.games.draws }} draws</p>
       <p class="max-w-xl text-muted">
         Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side can replace up to {{ BEST_HAND_RULES.redrawBudget }} cards per match across Poker, Golf, and Blackjack. High Card only comes up when your discard counts and deck positions differ.
       </p>
