@@ -22,6 +22,21 @@ describe('Best Hand vs. AI', () => {
     expect(roundTwo.player.hand).toEqual(roundTwo.opponent.hand);
   });
 
+  it('scores a full house once when overlapping trips and two pair use the same cards', () => {
+    const hand = [
+      { rank: 'K', suit: 'hearts' }, { rank: 'Q', suit: 'clubs' }, { rank: 'K', suit: 'spades' },
+      { rank: 'Q', suit: 'hearts' }, { rank: 'K', suit: 'diamonds' },
+      { rank: '4', suit: 'clubs' }, { rank: '7', suit: 'hearts' },
+    ] as const;
+    const fullHouse = { category: 'full_house', label: 'Full house', score: 160 };
+    expect(scoreBestHand(hand.slice(0, 5))).toMatchObject(fullHouse);
+    expect(scoreBestHand(hand)).toMatchObject(fullHouse);
+
+    const match = startBestHandMatch(66);
+    const result = commitBestHand({ ...match, player: { ...match.player, hand } }, [0, 1, 2, 3, 4]);
+    expect(result.result?.player.score).toMatchObject(fullHouse);
+  });
+
   it('enforces discard limits, valid picks, and one play per round', () => {
     const match = startBestHandMatch(66);
     expect(() => discardBestHandCards(match, [0, 0])).toThrow(RangeError);
