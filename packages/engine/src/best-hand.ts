@@ -19,13 +19,24 @@ export interface BestHandMatch {
   readonly opponent: Seat;
   readonly playerWins: number;
   readonly opponentWins: number;
+  readonly playerCardPoints: number;
+  readonly opponentCardPoints: number;
   readonly result: BestHandRoundResult | null;
   readonly outcome: Outcome | null;
 }
 
+interface BestHandScore extends ScoringOption {
+  readonly cardPoints: number;
+}
+
+const CARD_POINTS: Record<Card['rank'], number> = {
+  '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10,
+  J: 10, Q: 10, K: 10, A: 11,
+};
+
 interface BestHandPlay {
   readonly cards: readonly Card[];
-  readonly score: ScoringOption;
+  readonly score: BestHandScore;
 }
 
 interface BestHandRoundResult {
@@ -63,19 +74,23 @@ export function startBestHandMatch(seed: number): BestHandMatch {
   const round = 1;
   return {
     seed, round, ...dealRound(seed, round),
-    playerWins: 0, opponentWins: 0, result: null, outcome: null,
+    playerWins: 0, opponentWins: 0, playerCardPoints: 0, opponentCardPoints: 0,
+    result: null, outcome: null,
   };
 }
 
-export function scoreBestHand(cards: readonly Card[]): ScoringOption {
+export function scoreBestHand(cards: readonly Card[]): BestHandScore {
   const options = listEligiblePokerHands(cards);
   // Score a full house once when its five cards also form overlapping smaller hands.
   const fullHouses = new Set(options.filter(option => option.category === 'full_house')
     .map(option => option.scoringCardIndices.join(',')));
-  const best = options.reduce<ScoringOption | undefined>((highest, option) => {
+  const best = options.reduce<BestHandScore | undefined>((highest, option) => {
     if (option.scoringCardIndices.length > BEST_HAND_RULES.maxCards) return highest;
     if (option.category === 'combination' && fullHouses.has(option.scoringCardIndices.join(','))) return highest;
-    return !highest || option.score > highest.score ? option : highest;
+    if (highest && option.score < highest.score) return highest;
+    const cardPoints = option.scoringCardIndices.reduce((sum, index) => sum + CARD_POINTS[cards[index]!.rank], 0);
+    return !highest || option.score > highest.score || cardPoints > highest.cardPoints
+      ? { ...option, cardPoints } : highest;
   }, undefined);
   if (!best) throw new RangeError('Select cards to score.');
   return best;
@@ -139,22 +154,27 @@ export function chooseBestHandDiscard(view: OpponentView, random: () => number):
   }));
   const samples = Array.from({ length: 16 }, () => shuffleDeck(unseen, random));
   let best: number[] = [];
-  let highest = current.score * samples.length;
+  let highestScore = current.score * samples.length;
+  let highestCardPoints = current.cardPoints * samples.length;
   for (const indices of candidates.values()) {
     if (indices.length < 1 || indices.length > BEST_HAND_RULES.maxCards) continue;
-    const total = samples.reduce((sum, sample) =>
-      sum + scoreBestHand(replaceCards(hand, indices, sample)).score, 0);
-    if (total > highest || (total === highest && indices.length < best.length)) {
-      highest = total;
+    const estimates = samples.map(sample => scoreBestHand(replaceCards(hand, indices, sample)));
+    const score = estimates.reduce((sum, hand) => sum + hand.score, 0);
+    const cardPoints = estimates.reduce((sum, hand) => sum + hand.cardPoints, 0);
+    const comparison = compareScores(score, highestScore, cardPoints, highestCardPoints);
+    if (comparison === 'player' || (comparison === 'draw' && indices.length < best.length)) {
+      highestScore = score;
+      highestCardPoints = cardPoints;
       best = indices;
     }
   }
   return best;
 }
 
-function compareScores(player: number, opponent: number): Outcome {
-  if (player === opponent) return 'draw';
-  return player > opponent ? 'player' : 'opponent';
+function compareScores(player: number, opponent: number, playerCardPoints: number, opponentCardPoints: number): Outcome {
+  if (player !== opponent) return player > opponent ? 'player' : 'opponent';
+  if (playerCardPoints === opponentCardPoints) return 'draw';
+  return playerCardPoints > opponentCardPoints ? 'player' : 'opponent';
 }
 
 export function commitBestHand(match: BestHandMatch, indices: readonly number[]): BestHandMatch {
@@ -172,15 +192,17 @@ export function commitBestHand(match: BestHandMatch, indices: readonly number[])
   const best = scoreBestHand(opponentSeat.hand);
   const opponentCards = best.scoringCardIndices.map(index => opponentSeat.hand[index]!);
   const opponent = { cards: opponentCards, score: scoreBestHand(opponentCards) };
-  const outcome = compareScores(player.score.score, opponent.score.score);
+  const outcome = compareScores(player.score.score, opponent.score.score, player.score.cardPoints, opponent.score.cardPoints);
   const playerWins = match.playerWins + Number(outcome === 'player');
   const opponentWins = match.opponentWins + Number(outcome === 'opponent');
+  const playerCardPoints = match.playerCardPoints + player.score.cardPoints;
+  const opponentCardPoints = match.opponentCardPoints + opponent.score.cardPoints;
   const remainingRounds = BEST_HAND_RULES.rounds - match.round;
   const complete = remainingRounds === 0 || Math.abs(playerWins - opponentWins) > remainingRounds;
   return {
-    ...match, playerWins, opponentWins,
+    ...match, playerWins, opponentWins, playerCardPoints, opponentCardPoints,
     result: { player, opponent, opponentDiscards: opponentSeat.discards, outcome },
-    outcome: complete ? compareScores(playerWins, opponentWins) : null,
+    outcome: complete ? compareScores(playerWins, opponentWins, playerCardPoints, opponentCardPoints) : null,
   };
 }
 

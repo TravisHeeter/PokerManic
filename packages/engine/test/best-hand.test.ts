@@ -37,6 +37,48 @@ describe('Best Hand vs. AI', () => {
     expect(result.result?.player.score).toMatchObject(fullHouse);
   });
 
+  it('selects the highest card-point option among equal scores and counts only scoring cards', () => {
+    const cards = [
+      { rank: 'J', suit: 'clubs' }, { rank: 'A', suit: 'hearts' }, { rank: '9', suit: 'spades' },
+    ] as const;
+    expect(scoreBestHand(cards)).toMatchObject({ score: 5, cardPoints: 11, scoringCardIndices: [1] });
+    expect(scoreBestHand([
+      { rank: '2', suit: 'clubs' }, { rank: '2', suit: 'spades' }, { rank: 'A', suit: 'hearts' },
+    ])).toMatchObject({ score: 20, cardPoints: 4, scoringCardIndices: [0, 1] });
+  });
+
+  it('uses card points for equal round scores and keeps hand score as the primary comparison', () => {
+    const match = startBestHandMatch(66);
+    const player = { ...match.player, hand: [
+      { rank: 'A', suit: 'hearts' }, { rank: 'Q', suit: 'clubs' }, { rank: 'K', suit: 'hearts' },
+    ] as const };
+    const opponent = { ...match.opponent, discards: [[], []], hand: [
+      { rank: 'K', suit: 'spades' },
+    ] as const };
+    const ace = commitBestHand({ ...match, player, opponent }, [0]);
+    expect(ace.result).toMatchObject({
+      outcome: 'player', player: { score: { score: 5, cardPoints: 11 } },
+      opponent: { score: { score: 5, cardPoints: 10 } },
+    });
+    expect(ace.playerWins).toBe(1);
+    expect(commitBestHand({ ...match, player, opponent }, [1]).result?.outcome).toBe('draw');
+    const pair = { ...opponent, hand: [{ rank: '2', suit: 'clubs' }, { rank: '2', suit: 'spades' }] as const };
+    expect(commitBestHand({ ...match, player, opponent: pair }, [0]).result?.outcome).toBe('opponent');
+  });
+
+  it('uses accumulated card points when the match ends with equal round wins', () => {
+    const match = startBestHandMatch(66);
+    const finalRound = {
+      ...match, round: 5, playerWins: 2, opponentWins: 2, playerCardPoints: 80, opponentCardPoints: 81,
+      player: { ...match.player, hand: [{ rank: 'A', suit: 'hearts' }] as const },
+      opponent: { ...match.opponent, discards: [[], []], hand: [{ rank: 'A', suit: 'spades' }] as const },
+    };
+    const resolved = commitBestHand(finalRound, [0]);
+    expect(resolved).toMatchObject({ result: { outcome: 'draw' }, playerCardPoints: 91, opponentCardPoints: 92, outcome: 'opponent' });
+    expect(commitBestHand({ ...finalRound, playerCardPoints: 81 }, [0]).outcome).toBe('draw');
+    expect(commitBestHand({ ...finalRound, playerWins: 3 }, [0]).outcome).toBe('player');
+  });
+
   it('enforces discard limits, valid picks, and one play per round', () => {
     const match = startBestHandMatch(66);
     expect(() => discardBestHandCards(match, [0, 0])).toThrow(RangeError);
