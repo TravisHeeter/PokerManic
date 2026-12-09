@@ -69,8 +69,12 @@ export function startBestHandMatch(seed: number): BestHandMatch {
 
 export function scoreBestHand(cards: readonly Card[]): ScoringOption {
   const options = listEligiblePokerHands(cards);
+  // Score a full house once when its five cards also form overlapping smaller hands.
+  const fullHouses = new Set(options.filter(option => option.category === 'full_house')
+    .map(option => option.scoringCardIndices.join(',')));
   const best = options.reduce<ScoringOption | undefined>((highest, option) => {
     if (option.scoringCardIndices.length > BEST_HAND_RULES.maxCards) return highest;
+    if (option.category === 'combination' && fullHouses.has(option.scoringCardIndices.join(','))) return highest;
     return !highest || option.score > highest.score ? option : highest;
   }, undefined);
   if (!best) throw new RangeError('Select cards to score.');
