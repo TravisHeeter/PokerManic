@@ -10,14 +10,18 @@ useHead({ title: 'Best Hand vs. AI · PokerManic' });
 
 const match = shallowRef<BestHandMatch | null>(null);
 const recordKey = 'pokermanic.best-hand.record.v1';
-const matchRecord = ref({ wins: 0, losses: 0 });
+const matchRecord = ref({ wins: 0, losses: 0, draws: 0 });
 
 onMounted(() => {
   try {
     const stored = JSON.parse(localStorage.getItem(recordKey) ?? '{}');
     if (Number.isSafeInteger(stored?.wins) && stored.wins >= 0 &&
         Number.isSafeInteger(stored?.losses) && stored.losses >= 0) {
-      matchRecord.value = { wins: stored.wins, losses: stored.losses };
+      matchRecord.value = {
+        wins: stored.wins,
+        losses: stored.losses,
+        draws: Number.isSafeInteger(stored.draws) && stored.draws >= 0 ? stored.draws : 0,
+      };
     }
   } catch {
     // The record still works for the current session when storage is unavailable.
@@ -27,8 +31,8 @@ onMounted(() => {
 function applyRoundResult(next: BestHandMatch) {
   const previousOutcome = match.value?.outcome;
   match.value = next;
-  if (previousOutcome || (next.outcome !== 'player' && next.outcome !== 'opponent')) return;
-  const side = next.outcome === 'player' ? 'wins' : 'losses';
+  if (previousOutcome || !next.outcome) return;
+  const side = next.outcome === 'player' ? 'wins' : next.outcome === 'opponent' ? 'losses' : 'draws';
   matchRecord.value[side]++;
   try {
     localStorage.setItem(recordKey, JSON.stringify(matchRecord.value));
@@ -149,7 +153,7 @@ function cardLabel(card: Card): string {
 
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
-      <p class="text-sm font-semibold" aria-live="polite">Match record · {{ matchRecord.wins }} wins · {{ matchRecord.losses }} losses</p>
+      <p class="text-sm font-semibold" aria-live="polite">Match record · {{ matchRecord.wins }} wins · {{ matchRecord.losses }} losses · {{ matchRecord.draws }} draws</p>
       <p class="max-w-xl text-muted">
         Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side can replace up to {{ BEST_HAND_RULES.redrawBudget }} cards per match across Poker, Golf, and Blackjack. High Card only comes up when your discard counts and deck positions differ.
       </p>
