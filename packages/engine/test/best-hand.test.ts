@@ -58,22 +58,20 @@ describe('Best Hand vs. AI', () => {
     expect(blackjack.player.hand).toEqual(blackjack.opponent.hand);
   });
 
-  it('lets blackjack trade one card twice, then hit or stand using the same deck position', () => {
+  it('keeps blackjack hit-or-stand for both sides and carries drawn cards into high card', () => {
     const round = advanceBestHandRound(commitBestHand(startBestHandMatch(0), [0]));
     expect(round.game).toBe('blackjack');
     expect(round.player.hand).toHaveLength(2);
-    expect(() => discardBestHandCards(round, [0, 1])).toThrow('Select one card');
-    const once = discardBestHandCards(round, [0]);
-    const twice = discardBestHandCards(once, [1]);
-    expect(twice.player.hand).toEqual(round.player.drawPile.slice(0, 2));
-    expect(twice.opponent).toEqual(round.opponent);
-    expect(() => discardBestHandCards(twice, [0])).toThrow('No discards remaining.');
-    const hit = hitBestHand(twice);
-    expect(hit.player.hand).toEqual(round.player.drawPile.slice(0, 3));
+    expect(() => discardBestHandCards(round, [0])).toThrow('Blackjack has no discards.');
+    const hit = hitBestHand(round);
+    expect(hit.player.hand).toEqual([...round.player.hand, round.player.drawPile[0]]);
     const complete = hit.result ? hit : commitBestHand(hit);
     expect(complete.result?.player.cards).toEqual(hit.player.hand);
+    expect(complete.result?.opponentDiscards).toEqual([]);
+    expect(complete.opponent.hand.slice(0, 2)).toEqual(round.opponent.hand);
+    expect(complete.opponent.hand.slice(2)).toEqual(round.opponent.drawPile.slice(0, complete.opponent.hand.length - 2));
     const highCard = advanceBestHandRound(complete);
-    expect(highCard.player.hand).toEqual(round.player.drawPile.slice(3, 4));
+    expect(highCard.player.hand).toEqual(round.player.drawPile.slice(1, 2));
     expect(highCard.opponent.hand).toEqual(complete.opponent.drawPile.slice(0, 1));
   });
 

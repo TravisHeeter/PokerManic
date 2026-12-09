@@ -167,11 +167,9 @@ function discard(seat: Seat, indices: readonly number[]): Seat {
 export function discardBestHandCards(match: BestHandMatch, indices: readonly number[]): BestHandMatch {
   if (match.result) throw new Error('This round is complete.');
   if (match.game === 'high-card') throw new Error('High Card has no discards.');
-  if (match.game === 'blackjack' && indices.length !== 1) throw new RangeError('Select one card to discard.');
+  if (match.game === 'blackjack') throw new Error('Blackjack has no discards.');
   if (indices.length > bestHandDrawsRemaining(match)) throw new Error('Not enough cards to discard.');
-  const next = { ...match, player: discard(match.player, indices) };
-  return match.game === 'blackjack' && scoreBestBlackjack(next.player.hand).score > 21
-    ? commitBestHand(next) : next;
+  return { ...match, player: discard(match.player, indices) };
 }
 
 function hit(seat: Seat): Seat {
@@ -242,23 +240,6 @@ function compareScores(player: number, opponent: number, playerCardPoints: numbe
 }
 
 function playBlackjackOpponent(seat: Seat, reserved: number): Seat {
-  while (seat.discards.length < BEST_HAND_RULES.discards && seat.drawPile.length > reserved &&
-    scoreBestBlackjack(seat.hand).score < 18) {
-    const seen = new Set([...seat.hand, ...seat.discards.flat()].map(cardIdentity));
-    const unseen = createStandardDeck().filter(card => !seen.has(cardIdentity(card)));
-    let discardIndex = -1;
-    let highest = scoreBestBlackjack(seat.hand).cardPoints * unseen.length;
-    seat.hand.forEach((_, index) => {
-      const total = unseen.reduce((sum, card) =>
-        sum + scoreBestBlackjack(replaceCards(seat.hand, [index], [card])).cardPoints, 0);
-      if (total > highest) {
-        highest = total;
-        discardIndex = index;
-      }
-    });
-    if (discardIndex === -1) break;
-    seat = discard(seat, [discardIndex]);
-  }
   while (scoreBestBlackjack(seat.hand).score < 17 && seat.drawPile.length > reserved) seat = hit(seat);
   return seat;
 }
