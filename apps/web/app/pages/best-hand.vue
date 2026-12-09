@@ -67,6 +67,12 @@ function nextRound() {
   match.value = advanceBestHandRound(match.value);
 }
 
+const suitColors: Record<Card['suit'], string> = {
+  spades: '#000000',
+  hearts: '#b91c1c',
+  diamonds: '#8a6500',
+  clubs: '#1d4ed8',
+};
 const suitSymbols: Record<Card['suit'], string> = { clubs: '♣', diamonds: '♦', hearts: '♥', spades: '♠' };
 function cardLabel(card: Card): string {
   return card.rank + suitSymbols[card.suit];
@@ -115,9 +121,9 @@ function cardLabel(card: Card): string {
         </div>
 
         <div class="grid grid-cols-5 justify-items-start gap-2 pt-3 [--card-width:min(100%,3.8rem)] sm:grid-cols-7 sm:[--card-width:min(100%,6.5rem)]"
-          data-card-style="classic" data-suit-colors="standard" data-testid="best-hand-cards">
+          data-card-style="classic" data-testid="best-hand-cards">
           <PokerCard v-for="{ card, originalIndex } in displayedCards" :key="cardIdentity(card)"
-            :card="card" :selected="selected.includes(originalIndex)"
+            :card="card" :custom-color="suitColors[card.suit]" :selected="selected.includes(originalIndex)"
             :disabled="selected.length === BEST_HAND_RULES.maxCards && !selected.includes(originalIndex)"
             @toggle="toggleCard(originalIndex)" />
         </div>
@@ -146,9 +152,9 @@ function cardLabel(card: Card): string {
               <strong class="tabular-nums">{{ play.score.score }} points</strong>
             </div>
             <p class="text-sm text-muted">{{ play.score.label }}</p>
-            <div class="flex gap-1.5" data-card-style="classic" data-suit-colors="standard">
+            <div class="flex gap-1.5" data-card-style="classic">
               <div v-for="card in play.cards" :key="cardIdentity(card)" class="w-10 sm:w-12">
-                <PokerCard :card="card" variant="preview" />
+                <PokerCard :card="card" :custom-color="suitColors[card.suit]" variant="preview" />
               </div>
             </div>
           </section>
@@ -157,8 +163,12 @@ function cardLabel(card: Card): string {
           <p v-if="!result.opponentDiscards.length">AI kept its starting cards.</p>
           <template v-else>
             <p class="font-medium text-default">AI discards</p>
-            <ol class="list-decimal pl-5">
-              <li v-for="(cards, index) in result.opponentDiscards" :key="index">{{ cards.map(cardLabel).join(' · ') }}</li>
+            <ol class="list-decimal space-y-1 pl-5">
+              <li v-for="(cards, index) in result.opponentDiscards" :key="index">
+                <span v-for="card in cards" :key="cardIdentity(card)"
+                  class="me-1 inline-block rounded bg-stone-50 px-1.5 font-semibold"
+                  :style="{ color: suitColors[card.suit] }">{{ cardLabel(card) }}</span>
+              </li>
             </ol>
           </template>
         </div>
