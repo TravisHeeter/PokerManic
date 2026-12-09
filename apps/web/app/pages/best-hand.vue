@@ -27,6 +27,7 @@ const playerHand = computed(() => match.value?.player.hand ?? []);
 const displayedCards = computed(() => sortHandForDisplay(playerHand.value, sortMode.value));
 const result = computed(() => match.value?.result);
 const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
+const redrawsLeft = computed(() => match.value?.player.redrawsLeft ?? 0);
 const drawsLeft = computed(() => match.value ? bestHandDrawsRemaining(match.value) : 0);
 const blackjack = computed(() => match.value?.game === 'blackjack' ? scoreBestBlackjack(playerHand.value) : null);
 const golf = computed(() => match.value?.game === 'golf' ? scoreBestGolf(playerHand.value) : null);
@@ -63,7 +64,7 @@ function toggleCard(index: number) {
 }
 
 function discardSelection() {
-  if (!match.value || !selected.value.length || !discardsLeft.value) return;
+  if (!match.value || !selected.value.length || !discardsLeft.value || selected.value.length > redrawsLeft.value) return;
   match.value = discardBestHandCards(match.value, selected.value);
   selected.value = [];
 }
@@ -106,7 +107,7 @@ function cardLabel(card: Card): string {
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
       <p class="max-w-xl text-muted">
-        Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. High Card only comes up when your discard counts and deck positions differ.
+        Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side can replace up to {{ BEST_HAND_RULES.redrawBudget }} cards per match across Poker and Golf. High Card only comes up when your discard counts and deck positions differ.
       </p>
     </header>
 
@@ -117,11 +118,13 @@ function cardLabel(card: Card): string {
         <div class="text-sm text-muted">
           You
           <strong data-testid="best-hand-player-wins" class="block text-2xl tabular-nums text-default">{{ match.playerWins }}</strong>
+          <span class="block">{{ match.player.redrawsLeft }} redraws left</span>
         </div>
         <p class="text-sm font-semibold">Round {{ match.round }} of {{ BEST_HAND_RULES.rounds }}</p>
         <div class="text-sm text-muted">
           AI
           <strong data-testid="best-hand-ai-wins" class="block text-2xl tabular-nums text-default">{{ match.opponentWins }}</strong>
+          <span class="block">{{ match.opponent.redrawsLeft }} redraws left</span>
         </div>
       </div>
 
@@ -163,7 +166,7 @@ function cardLabel(card: Card): string {
           </template>
           <template v-else>
             <UButton :disabled="!golf && !preview" icon="i-lucide-play" @click="commitSelection">Play hand</UButton>
-            <UButton :disabled="!selected.length || !discardsLeft || selected.length > drawsLeft" variant="outline" color="neutral"
+            <UButton :disabled="!selected.length || !discardsLeft || selected.length > Math.min(drawsLeft, redrawsLeft)" variant="outline" color="neutral"
               icon="i-lucide-trash-2" @click="discardSelection">Discard</UButton>
             <UButton v-if="selected.length" variant="ghost" color="neutral" @click="selected = []">Clear</UButton>
           </template>
