@@ -27,6 +27,7 @@ const playerHand = computed(() => match.value?.player.hand ?? []);
 const displayedCards = computed(() => sortHandForDisplay(playerHand.value, sortMode.value));
 const result = computed(() => match.value?.result);
 const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
+const lastDiscardCount = computed(() => match.value?.player.discards.at(-1)?.length ?? 0);
 const redrawsLeft = computed(() => match.value?.player.redrawsLeft ?? 0);
 const drawsLeft = computed(() => match.value ? bestHandDrawsRemaining(match.value) : 0);
 const discardCapacity = computed(() => discardsLeft.value > 0
@@ -186,7 +187,11 @@ function cardLabel(card: Card): string {
           </template>
         </div>
         <p v-if="!blackjack" id="best-hand-discard-help" aria-live="polite" class="text-sm text-muted">
-          <span class="font-semibold text-default">{{ discardCapacity }} {{ discardCapacity === 1 ? 'card' : 'cards' }} available to discard.</span>
+          <span class="font-semibold text-default">Up to {{ discardCapacity }} {{ discardCapacity === 1 ? 'card' : 'cards' }} per discard.</span>
+          <span v-if="lastDiscardCount && !selected.length" class="block">
+            Last discard replaced {{ lastDiscardCount }} {{ lastDiscardCount === 1 ? 'card' : 'cards' }}.
+            {{ redrawsLeft }} redraws left this match.
+          </span>
           {{ discardBlockReason || `Discarding ${selected.length} will use ${selected.length} ${selected.length === 1 ? 'redraw' : 'redraws'}.` }}
         </p>
         <p aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
