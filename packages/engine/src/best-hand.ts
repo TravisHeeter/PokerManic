@@ -3,7 +3,7 @@ import { listEligiblePokerHands, type ScoringOption } from './choices.js';
 import { createStandardDeck, dealCards, shuffleDeck } from './deck.js';
 import { cardIdentity } from './modifiers.js';
 
-export const BEST_HAND_RULES = { handSize: 7, maxCards: 5, discards: 2, rounds: 5 } as const;
+export const BEST_HAND_RULES = { handSize: 7, maxCards: 5, discards: 2, redrawBudget: 8, rounds: 5 } as const;
 type Outcome = 'player' | 'opponent' | 'draw';
 const SIDE_GAMES = ['blackjack', 'high-card', 'golf'] as const;
 const ROUND_GAMES = ['poker', ...SIDE_GAMES] as const;
@@ -12,6 +12,7 @@ type RoundGame = typeof ROUND_GAMES[number];
 interface Seat {
   readonly hand: readonly Card[];
   readonly drawPile: readonly Card[];
+  readonly redrawsLeft: number;
   readonly discards: readonly (readonly Card[])[];
 }
 
@@ -72,14 +73,16 @@ const OPENING_CARDS: Record<RoundGame, number> = {
   poker: BEST_HAND_RULES.handSize, blackjack: 2, 'high-card': 1, golf: 5,
 };
 
-function dealRound(playerDeck: readonly Card[], opponentDeck: readonly Card[], plannedGame: RoundGame, discardDifference: number) {
-  const game = plannedGame === 'high-card' && (discardDifference === 0 || playerDeck.length === opponentDeck.length)
+type DrawState = Pick<Seat, 'drawPile' | 'redrawsLeft'>;
+
+function dealRound(player: DrawState, opponent: DrawState, plannedGame: RoundGame, discardDifference: number) {
+  const game = plannedGame === 'high-card' && (discardDifference === 0 || player.drawPile.length === opponent.drawPile.length)
     ? 'blackjack' : plannedGame;
-  const dealSeat = (deck: readonly Card[]): Seat => {
-    const { hand, remainingDeck } = dealCards(deck, OPENING_CARDS[game]);
-    return { hand, drawPile: remainingDeck, discards: [] };
+  const dealSeat = ({ drawPile, redrawsLeft }: DrawState): Seat => {
+    const { hand, remainingDeck } = dealCards(drawPile, OPENING_CARDS[game]);
+    return { hand, redrawsLeft, drawPile: remainingDeck, discards: [] };
   };
-  return { game, player: dealSeat(playerDeck), opponent: dealSeat(opponentDeck) };
+  return { game, player: dealSeat(player), opponent: dealSeat(opponent) };
 }
 
 function reservedCards(match: BestHandMatch): number {
@@ -100,9 +103,12 @@ export function startBestHandMatch(seed: number): BestHandMatch {
     ...shuffleDeck(ROUND_GAMES, randomGames),
   ];
   const matchGames = gameOrder.slice(0, BEST_HAND_RULES.rounds);
-  const deck = shuffleDeck(createStandardDeck(), seededRandom(seed ^ 0x9e3779b9));
+  const startingDraws = {
+    drawPile: shuffleDeck(createStandardDeck(), seededRandom(seed ^ 0x9e3779b9)),
+    redrawsLeft: BEST_HAND_RULES.redrawBudget,
+  };
   return {
-    seed, round, gameOrder: matchGames, ...dealRound(deck, deck, 'poker', 0),
+    seed, round, gameOrder: matchGames, ...dealRound(startingDraws, startingDraws, 'poker', 0),
     playerWins: 0, opponentWins: 0, playerCardPoints: 0, opponentCardPoints: 0,
     discardDifference: 0, result: null, outcome: null,
   };
@@ -168,10 +174,12 @@ function replaceCards(hand: readonly Card[], indices: readonly number[], replace
 function discard(seat: Seat, indices: readonly number[]): Seat {
   validateSelection(seat.hand, indices);
   if (seat.discards.length >= BEST_HAND_RULES.discards) throw new Error('No discards remaining.');
+  if (indices.length > seat.redrawsLeft) throw new Error('Not enough redraws remaining in the match.');
   if (indices.length > seat.drawPile.length) throw new Error('Not enough cards to discard.');
   return {
     hand: replaceCards(seat.hand, indices, seat.drawPile),
     drawPile: seat.drawPile.slice(indices.length),
+    redrawsLeft: seat.redrawsLeft - indices.length,
     discards: [...seat.discards, seat.hand.filter((_, index) => indices.includes(index))],
   };
 }
@@ -261,14 +269,14 @@ function playBlackjackOpponent(seat: Seat, reserved: number): Seat {
 }
 
 function playGolfOpponent(seat: Seat, reserved: number): Seat {
-  while (seat.discards.length < BEST_HAND_RULES.discards && seat.drawPile.length > reserved) {
+  while (seat.discards.length < BEST_HAND_RULES.discards && seat.redrawsLeft > 0 && seat.drawPile.length > reserved) {
     const unseen = unseenCards(seat);
     // Replacing a card above the expected next-card value lowers the expected total.
     const average = unseen.reduce((sum, card) => sum + CARD_POINTS[card.rank], 0) / unseen.length;
     const indices = seat.hand.map((card, index) => ({ index, points: CARD_POINTS[card.rank] }))
       .filter(({ points }) => points > average)
       .sort((a, b) => b.points - a.points)
-      .slice(0, Math.min(BEST_HAND_RULES.maxCards, seat.drawPile.length - reserved))
+      .slice(0, Math.min(BEST_HAND_RULES.maxCards, seat.redrawsLeft, seat.drawPile.length - reserved))
       .map(({ index }) => index);
     if (!indices.length) break;
     seat = discard(seat, indices);
@@ -303,9 +311,10 @@ export function commitBestHand(match: BestHandMatch, indices: readonly number[] 
   const random = seededRandom(match.seed ^ Math.imul(match.round, 0x85ebca6b));
   let opponentSeat = match.opponent;
   const reserved = reservedCards(match);
-  while (opponentSeat.discards.length < BEST_HAND_RULES.discards && opponentSeat.drawPile.length > reserved) {
+  while (opponentSeat.discards.length < BEST_HAND_RULES.discards && opponentSeat.redrawsLeft > 0 &&
+    opponentSeat.drawPile.length > reserved) {
     const chosen = chooseBestHandDiscard({ hand: opponentSeat.hand, discards: opponentSeat.discards }, random,
-      Math.min(BEST_HAND_RULES.maxCards, opponentSeat.drawPile.length - reserved));
+      Math.min(BEST_HAND_RULES.maxCards, opponentSeat.redrawsLeft, opponentSeat.drawPile.length - reserved));
     if (!chosen.length) break;
     opponentSeat = discard(opponentSeat, chosen);
   }
@@ -344,7 +353,7 @@ export function advanceBestHandRound(match: BestHandMatch): BestHandMatch {
   const round = match.round + 1;
   return {
     ...match, round,
-    ...dealRound(match.player.drawPile, match.opponent.drawPile, match.gameOrder[round - 1]!, match.discardDifference),
+    ...dealRound(match.player, match.opponent, match.gameOrder[round - 1]!, match.discardDifference),
     result: null,
   };
 }
