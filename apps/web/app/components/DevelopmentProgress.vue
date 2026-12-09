@@ -9,12 +9,8 @@ const completedMilestones = [
   { number: 7, title: 'Transcendence', description: 'Prestige rewards, reset, and permanent perks.' },
   { number: 8, title: 'Card modifiers', description: 'Bonus and multiplier cards with a run-long modifier shop.' },
   { number: 9, title: 'Expanded card effects', description: 'Suit, rank and full wilds; Gold, Echo and Growing modifiers.' },
+  { number: 10, title: 'Best Hand vs. AI', description: 'Compete against the AI from the same seven-card deal.' },
 ] as const;
-const nextMilestone = {
-  number: 10,
-  title: 'Best Hand vs. AI',
-  description: 'Play the same seven-card deal against an AI opponent.'
-};
 </script>
 
 <template>
@@ -33,12 +29,6 @@ const nextMilestone = {
         <p class="font-semibold">{{ milestone.title }}</p>
         <p class="text-xs text-muted">{{ milestone.description }}</p>
         <UBadge color="success" variant="subtle">Implemented</UBadge>
-      </div>
-      <div data-testid="milestone-next" class="rounded-lg border border-primary p-4 space-y-2">
-        <p class="text-xs uppercase tracking-wide text-muted">Milestone {{ nextMilestone.number }}</p>
-        <p class="font-semibold">{{ nextMilestone.title }}</p>
-        <p class="text-xs text-muted">{{ nextMilestone.description }}</p>
-        <UBadge color="neutral" variant="subtle">Up next</UBadge>
       </div>
     </div>
   </section>

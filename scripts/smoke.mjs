@@ -92,11 +92,12 @@ await run('Nuxt SSR renders current milestone and connected home page', async ()
   assert.match(html, /Spells/);
   assert.match(html, /Materia Inventory/);
   assert.doesNotMatch(html, /Card modifier shop/);
-  assert.match(html, /9 milestones implemented/);
-  for (let milestone = 1; milestone <= 9; milestone++) {
+  assert.match(html, /10 milestones implemented/);
+  for (let milestone = 1; milestone <= 10; milestone++) {
     assert.match(html, new RegExp(`data-testid="milestone-${milestone}"`));
   }
-  assert.match(html, /data-testid="milestone-next"[^>]*>[\s\S]*?Milestone 10[\s\S]*?Best Hand vs\. AI/);
+  assert.match(html, /data-testid="milestone-10"[^>]*>[\s\S]*?Milestone 10[\s\S]*?Best Hand vs\. AI/);
+  assert.match(html, /href="\/best-hand"/);
   assert.match(html, /Transcendence/);
   // The milestone badges are verified individually above; do not scan across unrelated panels.
   assert.match(html, /God Mode/);
@@ -125,6 +126,16 @@ await run('Nuxt SSR renders current milestone and connected home page', async ()
   assert.match(html, /data-testid="deck-count"[^>]*>\s*44\s*</);
   assert.match(html, /data-testid="round-score"[^>]*>0 \/ 60</);
   assert.match(html, /data-testid="upgrade-chip-balance"[^>]*>\s*0\s*</);
+});
+
+await run('Best Hand vs. AI is reachable from the homepage', async () => {
+  const response = await fetch(`${webUrl}/best-hand`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Best Hand vs\. AI/);
+  assert.match(html, /Start match/);
+  assert.match(html, /href="\/"/);
+  assert.doesNotMatch(html, /data-testid="best-hand-reveal"/);
 });
 
 await run('Prestige and God Mode controls mount when opened', async () => {
