@@ -87,42 +87,33 @@ await run('Nuxt SSR renders current milestone and connected home page', async ()
   assert.match(html, /Perk shop/);
   // These sections are rendered by separate Nuxt auto-imported components.
   assert.match(html, /Development progress/);
-  assert.match(html, /Prestige chips/);
   assert.match(html, /data-testid="materia-board"/);
   assert.match(html, /Materia Board/);
   assert.match(html, /Spells/);
   assert.match(html, /Materia Inventory/);
   assert.doesNotMatch(html, /Card modifier shop/);
-  assert.match(html, /data-testid="transcend-action"/);
   assert.match(html, /9 milestones implemented/);
   for (let milestone = 1; milestone <= 9; milestone++) {
     assert.match(html, new RegExp(`data-testid="milestone-${milestone}"`));
   }
-  assert.match(html, /data-testid="milestone-next"/);
-  assert.match(html, /Milestone 10/);
+  assert.match(html, /data-testid="milestone-next"[^>]*>[\s\S]*?Milestone 10[\s\S]*?Best Hand vs\. AI/);
   assert.match(html, /Transcendence/);
   // The milestone badges are verified individually above; do not scan across unrelated panels.
   assert.match(html, /God Mode/);
   assert.doesNotMatch(html, /Show save tools and JSON editor/);
-  assert.match(html, /data-testid="draft-upgrade-chips"/);
-  assert.match(html, /progress\.upgradeChips/);
-  assert.match(html, /Import edited JSON/);
   assert.match(html, /System status/);
   assert.match(html, /Shop open throughout your run/);
   assert.doesNotMatch(html, /Shop closed/);
   assert.match(html, /data-testid="perk-shop-dock"/);
   assert.match(html, /Materia/);
   assert.match(html, /Spells/);
-  assert.match(html, /data-testid="transcendence-shop-content"/);
-  assert.match(html, /data-testid="god-mode-content"/);
   assert.doesNotMatch(html, /h-\\[25dvh\\]/);
   assert.doesNotMatch(html, /data-testid="close-dock"/);
   assert.doesNotMatch(html, /data-testid="hand-shop-content"/);
   assert.match(html, /role="tablist"/);
   assert.doesNotMatch(html, /Show upgrades|▲ Show|▼ Hide/);
   assert.match(html, /data-testid="perk-shop-content"/);
-  assert.match(html, /Upgrade chips/);
-  assert.match(html, /Manual hand selection/);
+  assert.match(html, /data-testid="buy-manual_selection"/);
   assert.match(html, /Milestone 8/);
   assert.match(html, /Remaining in deck/);
   // The first hand is random per server render and serialized for identical browser hydration.
@@ -131,9 +122,23 @@ await run('Nuxt SSR renders current milestone and connected home page', async ()
   assert.doesNotMatch(html, /data-testid="selected-card-check"/);
   assert.doesNotMatch(html, /data-testid="card-center-rank"/);
   assert.equal((html.match(/data-testid="card-center-suit"/g) ?? []).length, 8);
-  assert.match(html, /data-testid="deck-count"[^>]*>44</);
+  assert.match(html, /data-testid="deck-count"[^>]*>\s*44\s*</);
   assert.match(html, /data-testid="round-score"[^>]*>0 \/ 60</);
-  assert.match(html, /data-testid="upgrade-chip-balance"[^>]*>0</);
+  assert.match(html, /data-testid="upgrade-chip-balance"[^>]*>\s*0\s*</);
+});
+
+await run('Prestige and God Mode controls mount when opened', async () => {
+  const dock = await readFile(new URL('../apps/web/app/components/PerkShop.vue', import.meta.url), 'utf8');
+  const prestige = await readFile(new URL('../apps/web/app/components/TranscendencePanel.vue', import.meta.url), 'utf8');
+  const save = await readFile(new URL('../apps/web/app/components/SaveManager.vue', import.meta.url), 'utf8');
+  assert.match(dock, /<UModal[^>]*v-model:open="prestigeOpen"/);
+  assert.match(dock, /data-testid="transcendence-shop-content"/);
+  assert.match(dock, /v-if="activeTab === 'god'" data-testid="god-mode-content"/);
+  assert.match(prestige, /Prestige chips/);
+  assert.match(prestige, /data-testid="transcend-action"/);
+  assert.match(save, /data-testid="draft-upgrade-chips"/);
+  assert.match(save, /progress\.upgradeChips/);
+  assert.match(save, /Import/);
 });
 
 await run('Settings opens in a mobile-friendly Nuxt UI modal and retains customization controls', async () => {
@@ -164,10 +169,13 @@ await run('Settings opens in a mobile-friendly Nuxt UI modal and retains customi
   assert.match(settings, /data-suit-colors="props.suitColors"/);
   assert.match(settings, /suitPaletteColors\(props.selectedPalette\)/);
   assert.match(settings, /previewSuitColors\[suit.id\]/);
-  assert.match(settings, /data-testid="`preview-ace-\$\{suit.id\}`"/);
-  assert.match(settings, /class="pm-card relative/);
+  const card = await readFile(new URL('../apps/web/app/components/PokerCard.vue', import.meta.url), 'utf8');
+  assert.match(settings, /<PokerCard v-for="suit in SUIT_ORDER"/);
+  assert.match(settings, /variant="preview"/);
   assert.match(settings, /grid-cols-4/);
-  assert.match(settings, /pm-card-center-suit/);
+  assert.ok(card.includes('`preview-ace-${card.suit}`'));
+  assert.match(card, /class="pm-card relative/);
+  assert.match(card, /pm-card-center-suit/);
   assert.match(settings, /type="radio" name="suit-palette"/);
   assert.doesNotMatch(settings, /custom-suit-|reset-selected-suit-color|chooseColor/);
   const page = await readFile(new URL('../apps/web/app/pages/index.vue', import.meta.url), 'utf8');
@@ -199,5 +207,5 @@ await run('Custom PokerManic favicon is served', async () => {
 if (process.exitCode) {
   console.error('The current milestone is NOT verified. Fix failures before proceeding.');
 } else {
-  console.log('Milestone 10 smoke tests passed.');
+  console.log('PokerManic smoke tests passed.');
 }

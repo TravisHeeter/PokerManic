@@ -3,9 +3,10 @@ import {
   createMateriaState, completeMateriaRound, claimMateria, equipMateria,
   materiaLevel, castMateria, applyMateriaScore, newMateriaRound,
   materiaBoardPrice, buyMateriaBoardUpgrade, createPermanentProgress,
-  breakMateriaFreeze, spellCost, releasePlayedMagic,
+  breakMateriaFreeze, spellCost, releasePlayedMagic, previewMateriaCast,
 } from '../src/index.js';
 import type { Card } from '@pokermanic/contracts';
+import type { MateriaState } from '../src/index.js';
 const hand: Card[] = [
   { rank: 'K', suit: 'hearts' }, { rank: 'K', suit: 'spades' },
   { rank: '9', suit: 'clubs' }, { rank: '7', suit: 'diamonds' },
@@ -56,6 +57,32 @@ describe('Materia discovery and spellcasting', () => {
     expect(cast.effects['hearts:K']?.chips).toBe(10);
     expect(cast.effects['spades:K']?.chips).toBe(10);
     expect(cast.effects['clubs:9']).toBeUndefined();
+  });
+  it('previews and applies linked Ice bonuses once per recipient', () => {
+    const state: MateriaState = {
+      ...createMateriaState(2),
+      collection: [{ id: 1, kind: 'ice', xp: 350 }, { id: 2, kind: 'rank', xp: 0 }],
+      equipped: [1, 2],
+      effects: { 'hearts:K': { chips: 30, mult: 3, frozen: false } },
+      mp: 100,
+    };
+    const preview = previewMateriaCast(state, hand, 1, 4, 0, [0]);
+    // Each linked target reaches the last two cards. The primary is never a recipient.
+    expect(preview.targets.map(({ index, chips, mult, frozen }) => ({ index, chips, mult, frozen }))).toEqual([
+      { index: 0, chips: 0, mult: 0, frozen: true },
+      { index: 1, chips: 30, mult: 3, frozen: true },
+      { index: 2, chips: 30, mult: 3, frozen: false },
+      { index: 3, chips: 30, mult: 3, frozen: false },
+    ]);
+    const cast = castMateria(state, hand, 1, 4, 0, [0]);
+    expect(cast.mp).toBe(state.mp - preview.cost);
+    expect(cast.effects).toEqual({
+      'hearts:K': { chips: 30, mult: 3, frozen: true },
+      'spades:K': { chips: 30, mult: 3, frozen: true, persistent: true },
+      'clubs:9': { chips: 30, mult: 3, frozen: false, persistent: true },
+      'diamonds:7': { chips: 30, mult: 3, frozen: false, persistent: true },
+    });
+    expect(state.effects['hearts:K']?.frozen).toBe(false);
   });
   it('Ice retains and propagates Fire bonuses and supports breaking at level two', () => {
     let state = createMateriaState(2);
