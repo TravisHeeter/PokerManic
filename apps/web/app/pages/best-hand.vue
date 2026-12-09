@@ -29,6 +29,17 @@ const result = computed(() => match.value?.result);
 const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
 const redrawsLeft = computed(() => match.value?.player.redrawsLeft ?? 0);
 const drawsLeft = computed(() => match.value ? bestHandDrawsRemaining(match.value) : 0);
+const discardBlockReason = computed(() => {
+  if (!discardsLeft.value) return 'You’ve used both discard actions this round.';
+  if (!redrawsLeft.value) return 'You’ve used all eight redraws for this match.';
+  if (!drawsLeft.value) return 'The remaining cards are reserved for later rounds.';
+  if (!selected.value.length) return 'Select the cards you want to replace.';
+  const limit = Math.min(drawsLeft.value, redrawsLeft.value);
+  if (selected.value.length > limit) {
+    return `You selected ${selected.value.length} cards. Select ${limit} or fewer to discard.`;
+  }
+  return '';
+});
 const blackjack = computed(() => match.value?.game === 'blackjack' ? scoreBestBlackjack(playerHand.value) : null);
 const golf = computed(() => match.value?.game === 'golf' ? scoreBestGolf(playerHand.value) : null);
 const preview = computed(() => {
@@ -64,7 +75,7 @@ function toggleCard(index: number) {
 }
 
 function discardSelection() {
-  if (!match.value || !selected.value.length || !discardsLeft.value || selected.value.length > redrawsLeft.value) return;
+  if (!match.value || discardBlockReason.value) return;
   match.value = discardBestHandCards(match.value, selected.value);
   selected.value = [];
 }
@@ -166,11 +177,14 @@ function cardLabel(card: Card): string {
           </template>
           <template v-else>
             <UButton :disabled="!golf && !preview" icon="i-lucide-play" @click="commitSelection">Play hand</UButton>
-            <UButton :disabled="!selected.length || !discardsLeft || selected.length > Math.min(drawsLeft, redrawsLeft)" variant="outline" color="neutral"
-              icon="i-lucide-trash-2" @click="discardSelection">Discard</UButton>
+            <UButton :disabled="Boolean(discardBlockReason)" variant="outline" color="neutral"
+              aria-describedby="best-hand-discard-help" icon="i-lucide-trash-2" @click="discardSelection">Discard</UButton>
             <UButton v-if="selected.length" variant="ghost" color="neutral" @click="selected = []">Clear</UButton>
           </template>
         </div>
+        <p v-if="!blackjack" id="best-hand-discard-help" aria-live="polite" class="text-sm text-muted">
+          {{ discardBlockReason || `Discarding ${selected.length} will use ${selected.length} ${selected.length === 1 ? 'redraw' : 'redraws'}.` }}
+        </p>
         <p aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
           <template v-if="blackjack">{{ blackjack.label }} · {{ blackjack.score }} points</template>
           <template v-else-if="golf">{{ golf.total }} card points · Score {{ golf.score }}</template>
