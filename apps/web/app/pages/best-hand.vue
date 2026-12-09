@@ -90,6 +90,7 @@ function cardLabel(card: Card): string {
       <p class="max-w-xl text-muted">
         You and the AI start each round with the same seven cards and draw from the same order.
         You each get two discards and one play of up to five cards.
+        Card points break ties. Number cards count at face value, face cards are worth 10, and aces are worth 11.
       </p>
     </header>
 
@@ -136,14 +137,21 @@ function cardLabel(card: Card): string {
         </div>
         <p aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
           <template v-if="preview">
-            {{ preview.label }} · {{ preview.score }} points
+            {{ preview.label }} · {{ preview.score }} points · {{ preview.cardPoints }} card points
           </template>
           <template v-else>Select cards to play or discard.</template>
         </p>
       </section>
 
       <section v-else data-testid="best-hand-reveal" aria-labelledby="best-hand-result" class="space-y-4">
-        <h2 id="best-hand-result" role="status" class="text-xl font-semibold">{{ roundMessage }}</h2>
+        <div role="status">
+          <h2 id="best-hand-result" class="text-xl font-semibold">{{ roundMessage }}</h2>
+          <p v-if="result.player.score.score === result.opponent.score.score && result.outcome !== 'draw'"
+            class="text-sm text-muted">Card points broke the round tie.</p>
+          <p v-if="match.outcome && match.playerWins === match.opponentWins" class="text-sm text-muted">
+            Match card points · You {{ match.playerCardPoints }} · AI {{ match.opponentCardPoints }}
+          </p>
+        </div>
         <div class="grid gap-3 sm:grid-cols-2">
           <section v-for="{ label, play } in revealedPlays" :key="label" :aria-label="label + ' played'"
             class="space-y-3 rounded-xl border border-default bg-elevated/30 p-4">
@@ -151,7 +159,7 @@ function cardLabel(card: Card): string {
               <h3 class="text-sm font-semibold">{{ label }}</h3>
               <strong class="tabular-nums">{{ play.score.score }} points</strong>
             </div>
-            <p class="text-sm text-muted">{{ play.score.label }}</p>
+            <p class="text-sm text-muted">{{ play.score.label }} · {{ play.score.cardPoints }} card points</p>
             <div class="flex gap-1.5" data-card-style="classic">
               <div v-for="card in play.cards" :key="cardIdentity(card)" class="w-10 sm:w-12">
                 <PokerCard :card="card" :custom-color="suitColors[card.suit]" variant="preview" />
