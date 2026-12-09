@@ -199,7 +199,16 @@ function cardLabel(card: Card): string {
       </div>
     </header>
 
-    <UButton v-if="!match" size="lg" icon="i-lucide-play" @click="startMatch">Start match</UButton>
+    <div v-if="!match" class="flex flex-col items-start gap-4">
+      <img
+        src="/pokermanic-splash.webp"
+        alt="PokerManic"
+        width="1200"
+        height="600"
+        class="w-full max-w-2xl rounded-xl"
+      >
+      <UButton size="lg" icon="i-lucide-play" @click="startMatch">Start match</UButton>
+    </div>
 
     <template v-else>
       <div class="grid grid-cols-3 items-center gap-2 rounded-xl border border-default bg-elevated/40 p-4 text-center">
