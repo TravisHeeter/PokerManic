@@ -9,6 +9,34 @@ import {
 useHead({ title: 'Best Hand vs. AI · PokerManic' });
 
 const match = shallowRef<BestHandMatch | null>(null);
+const recordKey = 'pokermanic.best-hand.record.v1';
+const matchRecord = ref({ wins: 0, losses: 0 });
+
+onMounted(() => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(recordKey) ?? '{}');
+    if (Number.isSafeInteger(stored?.wins) && stored.wins >= 0 &&
+        Number.isSafeInteger(stored?.losses) && stored.losses >= 0) {
+      matchRecord.value = { wins: stored.wins, losses: stored.losses };
+    }
+  } catch {
+    // The record still works for the current session when storage is unavailable.
+  }
+});
+
+function applyRoundResult(next: BestHandMatch) {
+  const previousOutcome = match.value?.outcome;
+  match.value = next;
+  if (previousOutcome || (next.outcome !== 'player' && next.outcome !== 'opponent')) return;
+  const side = next.outcome === 'player' ? 'wins' : 'losses';
+  matchRecord.value[side]++;
+  try {
+    localStorage.setItem(recordKey, JSON.stringify(matchRecord.value));
+  } catch {
+    // Keep the in-memory record if the browser blocks storage.
+  }
+}
+
 const selected = ref<number[]>([]);
 const sortMode = ref<HandSortMode>('rank');
 const sortOptions = [
@@ -18,7 +46,7 @@ const sortOptions = [
 ] as const;
 const gameDetails = {
   poker: { title: 'Best Poker Hand', rules: 'Draw seven cards from your deck. Take up to two discards, then play up to five cards. Card points break equal scores. Face cards count 10 and aces 11.' },
-  blackjack: { title: 'Best Blackjack Hand', rules: 'Get closest to 21 without going over. Hit to draw or stand to play your hand. Equal totals draw.' },
+  blackjack: { title: 'Best Blackjack Hand', rules: 'Get closest to 21 without going over. Each hit uses one card from your discard pool. Equal totals draw.' },
   'high-card': { title: 'High Card', rules: 'Each side reveals the next card from their deck. Highest rank wins, with ace high. Equal ranks draw.' },
   golf: { title: 'Golf', rules: 'Keep your five-card total as low as possible. You can swap selected cards up to twice. Your score is 100 minus your total. Face cards count 10 and aces 11.' },
 } as const;
@@ -86,13 +114,13 @@ function discardSelection() {
 
 function commitSelection() {
   if (!match.value || (match.value.game === 'poker' && !selected.value.length)) return;
-  match.value = commitBestHand(match.value, match.value.game === 'poker' ? selected.value : []);
+  applyRoundResult(commitBestHand(match.value, match.value.game === 'poker' ? selected.value : []));
   selected.value = [];
 }
 
 function hitCard() {
   if (!match.value) return;
-  match.value = hitBestHand(match.value);
+  applyRoundResult(hitBestHand(match.value));
   selected.value = [];
 }
 
@@ -121,8 +149,9 @@ function cardLabel(card: Card): string {
 
     <header class="space-y-2">
       <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
+      <p class="text-sm font-semibold" aria-live="polite">Match record · {{ matchRecord.wins }} wins · {{ matchRecord.losses }} losses</p>
       <p class="max-w-xl text-muted">
-        Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side can replace up to {{ BEST_HAND_RULES.redrawBudget }} cards per match across Poker and Golf. High Card only comes up when your discard counts and deck positions differ.
+        Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side can replace up to {{ BEST_HAND_RULES.redrawBudget }} cards per match across Poker, Golf, and Blackjack. High Card only comes up when your discard counts and deck positions differ.
       </p>
     </header>
 
@@ -176,7 +205,7 @@ function cardLabel(card: Card): string {
 
         <div class="flex flex-wrap items-center gap-2">
           <template v-if="blackjack">
-            <UButton :disabled="blackjack.score >= 21 || !drawsLeft" icon="i-lucide-plus" @click="hitCard">Hit</UButton>
+            <UButton :disabled="blackjack.score >= 21 || !drawsLeft || !redrawsLeft" icon="i-lucide-plus" @click="hitCard">Hit</UButton>
             <UButton icon="i-lucide-hand" @click="commitSelection">Stand</UButton>
           </template>
           <template v-else>

@@ -194,11 +194,11 @@ export function discardBestHandCards(match: BestHandMatch, indices: readonly num
 
 function hit(seat: Seat): Seat {
   const { hand, remainingDeck } = dealCards(seat.drawPile, 1);
-  return { ...seat, hand: [...seat.hand, ...hand], drawPile: remainingDeck };
+  return { ...seat, hand: [...seat.hand, ...hand], drawPile: remainingDeck, redrawsLeft: seat.redrawsLeft - 1 };
 }
 
 export function hitBestHand(match: BestHandMatch): BestHandMatch {
-  if (match.game !== 'blackjack' || match.result || bestHandDrawsRemaining(match) === 0 || scoreBestBlackjack(match.player.hand).score >= 21) {
+  if (match.game !== 'blackjack' || match.result || match.player.redrawsLeft === 0 || bestHandDrawsRemaining(match) === 0 || scoreBestBlackjack(match.player.hand).score >= 21) {
     throw new Error('You cannot hit now.');
   }
   const next = { ...match, player: hit(match.player) };
@@ -264,7 +264,7 @@ function compareScores(player: number, opponent: number, playerCardPoints: numbe
 }
 
 function playBlackjackOpponent(seat: Seat, reserved: number): Seat {
-  while (scoreBestBlackjack(seat.hand).score < 17 && seat.drawPile.length > reserved) seat = hit(seat);
+  while (scoreBestBlackjack(seat.hand).score < 17 && seat.redrawsLeft > 0 && seat.drawPile.length > reserved) seat = hit(seat);
   return seat;
 }
 
