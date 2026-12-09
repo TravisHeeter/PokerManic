@@ -198,13 +198,13 @@ function cardLabel(card: Card): string {
         <div class="text-sm text-muted">
           You
           <strong data-testid="best-hand-player-wins" class="block text-2xl tabular-nums text-default">{{ match.playerWins }}</strong>
-          <span class="block">{{ match.player.redrawsLeft }} redraws left</span>
+          <span class="block">Discard Pool: {{ match.player.redrawsLeft }}</span>
         </div>
         <p class="text-sm font-semibold">Round {{ match.round }} of {{ BEST_HAND_RULES.rounds }}</p>
         <div class="text-sm text-muted">
           AI
           <strong data-testid="best-hand-ai-wins" class="block text-2xl tabular-nums text-default">{{ match.opponentWins }}</strong>
-          <span class="block">{{ match.opponent.redrawsLeft }} redraws left</span>
+          <span class="block">Discard Pool: {{ match.opponent.redrawsLeft }}</span>
         </div>
       </div>
 
