@@ -70,7 +70,7 @@ function nextRound() {
 const suitColors: Record<Card['suit'], string> = {
   spades: '#000000',
   hearts: '#b91c1c',
-  diamonds: '#8a6500',
+  diamonds: '#15803d',
   clubs: '#1d4ed8',
 };
 const suitSymbols: Record<Card['suit'], string> = { clubs: '♣', diamonds: '♦', hearts: '♥', spades: '♠' };
