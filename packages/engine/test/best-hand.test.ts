@@ -78,6 +78,20 @@ describe('Best Hand vs. AI', () => {
     expect(highCard.opponent.hand).toEqual(complete.opponent.drawPile.slice(0, 1));
   });
 
+  it('replaces scheduled high card when the decks align after unequal discards', () => {
+    const poker = commitBestHand(startWithGames(8, 'blackjack', 'high-card'), [0]);
+    const blackjack = advanceBestHandRound(poker);
+    const hit = hitBestHand(hitBestHand(blackjack));
+    const completed = hit.result ? hit : commitBestHand(hit);
+
+    expect(completed.discardDifference).not.toBe(0);
+    expect(completed.player.drawPile).toEqual(completed.opponent.drawPile);
+    const next = advanceBestHandRound(completed);
+    expect(next.game).toBe('blackjack');
+    expect(next.player.hand).toEqual(completed.player.drawPile.slice(0, 2));
+    expect(next.opponent.hand).toEqual(next.player.hand);
+  });
+
   it('scores blackjack by total, softens aces, and draws on any equal non-bust total', () => {
     const hand = [
       { rank: 'A', suit: 'spades' }, { rank: 'A', suit: 'hearts' }, { rank: '9', suit: 'clubs' },
