@@ -10,7 +10,31 @@ useHead({ title: 'Best Hand vs. AI · PokerManic' });
 
 const match = shallowRef<BestHandMatch | null>(null);
 const recordKey = 'pokermanic.best-hand.record.v1';
-const matchRecord = ref({ wins: 0, losses: 0, draws: 0, games: { wins: 0, losses: 0, draws: 0 } });
+const matchRecord = ref({
+  wins: 0, losses: 0, draws: 0,
+  games: { wins: 0, losses: 0, draws: 0 },
+  winsByGame: { poker: 0, blackjack: 0, golf: 0, 'high-card': 0 },
+});
+const achievements = computed(() => [
+  { id: 'first-game', name: 'First Hand', goal: 'Win a game.', progress: matchRecord.value.games.wins, target: 1 },
+  { id: 'ten-games', name: 'On a Roll', goal: 'Win 10 games.', progress: matchRecord.value.games.wins, target: 10 },
+  { id: 'first-match', name: 'First Match', goal: 'Win a match.', progress: matchRecord.value.wins, target: 1 },
+  { id: 'five-matches', name: 'Table Regular', goal: 'Win 5 matches.', progress: matchRecord.value.wins, target: 5 },
+  { id: 'poker', name: 'Poker Winner', goal: 'Win a Poker game.', progress: matchRecord.value.winsByGame.poker, target: 1 },
+  { id: 'blackjack', name: 'Blackjack Winner', goal: 'Win a Blackjack game.', progress: matchRecord.value.winsByGame.blackjack, target: 1 },
+  { id: 'golf', name: 'Golf Winner', goal: 'Win a Golf game.', progress: matchRecord.value.winsByGame.golf, target: 1 },
+  { id: 'high-card', name: 'High Card Winner', goal: 'Win a High Card game.', progress: matchRecord.value.winsByGame['high-card'], target: 1 },
+  {
+    id: 'all-games', name: 'All-Rounder', goal: 'Win a game in each of the four modes.',
+    progress: Object.values(matchRecord.value.winsByGame).filter(wins => wins > 0).length, target: 4,
+  },
+].map(entry => ({ ...entry, unlocked: entry.progress >= entry.target })));
+const unlockedAchievements = computed(() => achievements.value.filter(entry => entry.unlocked));
+const newAchievements = ref<string[]>([]);
+
+function storedCount(value: unknown): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
 const outcomeCounter = { player: 'wins', opponent: 'losses', draw: 'draws' } as const;
 
 onMounted(() => {
@@ -27,6 +51,12 @@ onMounted(() => {
           losses: Number.isSafeInteger(stored.games?.losses) && stored.games.losses >= 0 ? stored.games.losses : 0,
           draws: Number.isSafeInteger(stored.games?.draws) && stored.games.draws >= 0 ? stored.games.draws : 0,
         },
+        winsByGame: {
+          poker: storedCount(stored.winsByGame?.poker),
+          blackjack: storedCount(stored.winsByGame?.blackjack),
+          golf: storedCount(stored.winsByGame?.golf),
+          'high-card': storedCount(stored.winsByGame?.['high-card']),
+        },
       };
     }
   } catch {
@@ -38,8 +68,13 @@ function applyRoundResult(next: BestHandMatch) {
   const previous = match.value;
   match.value = next;
   if (previous?.result || !next.result) return;
+  const previouslyUnlocked = new Set(unlockedAchievements.value.map(entry => entry.id));
   matchRecord.value.games[outcomeCounter[next.result.outcome]]++;
+  if (next.result.outcome === 'player') matchRecord.value.winsByGame[next.game]++;
   if (next.outcome && !previous?.outcome) matchRecord.value[outcomeCounter[next.outcome]]++;
+  newAchievements.value = unlockedAchievements.value
+    .filter(entry => !previouslyUnlocked.has(entry.id))
+    .map(entry => entry.name);
   try {
     localStorage.setItem(recordKey, JSON.stringify(matchRecord.value));
   } catch {
@@ -161,6 +196,30 @@ function cardLabel(card: Card): string {
     <header class="space-y-2">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 class="text-3xl font-bold sm:text-5xl">Best Hand vs. AI</h1>
+        <UModal title="Best Hand achievements">
+          <UButton color="neutral" variant="outline" icon="i-lucide-trophy">
+            Achievements ({{ unlockedAchievements.length }}/{{ achievements.length }})
+          </UButton>
+          <template #body>
+            <ul class="divide-y divide-default">
+              <li v-for="entry in achievements" :key="entry.id" class="flex items-center gap-3 py-3">
+                <UIcon
+                  :name="entry.unlocked ? 'i-lucide-trophy' : 'i-lucide-lock'"
+                  :class="entry.unlocked ? 'text-amber-500' : 'text-muted'"
+                  class="size-5 shrink-0"
+                  aria-hidden="true"
+                />
+                <div class="min-w-0 flex-1">
+                  <p class="font-semibold">{{ entry.name }}</p>
+                  <p class="text-sm text-muted">{{ entry.goal }}</p>
+                </div>
+                <span class="shrink-0 text-sm tabular-nums">
+                  {{ entry.unlocked ? 'Unlocked' : `${entry.progress}/${entry.target}` }}
+                </span>
+              </li>
+            </ul>
+          </template>
+        </UModal>
         <UModal title="Best Hand rules">
           <UButton label="Rules" color="neutral" variant="outline" />
           <template #body>
@@ -288,6 +347,9 @@ function cardLabel(card: Card): string {
       <section v-else data-testid="best-hand-reveal" aria-labelledby="best-hand-result" class="space-y-4">
         <div role="status">
           <h2 id="best-hand-result" class="text-xl font-semibold">{{ roundMessage }}</h2>
+          <p v-if="newAchievements.length" class="mt-1 text-sm font-semibold text-amber-600 dark:text-amber-400">
+            {{ newAchievements.length === 1 ? 'Achievement unlocked' : 'Achievements unlocked' }} · {{ newAchievements.join(', ') }}
+          </p>
           <p v-if="result.redrawRefill" class="text-sm text-muted">
             You and the AI each gained {{ result.redrawRefill }} discards.
           </p>
