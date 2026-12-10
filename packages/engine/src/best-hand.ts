@@ -3,7 +3,7 @@ import { listEligiblePokerHands, type ScoringOption } from './choices.js';
 import { createStandardDeck, dealCards, shuffleDeck } from './deck.js';
 import { cardIdentity } from './modifiers.js';
 
-export const BEST_HAND_RULES = { handSize: 7, maxCards: 5, discards: 2, redrawBudget: 8, rounds: 5 } as const;
+export const BEST_HAND_RULES = { handSize: 7, maxCards: 5, discards: 2, redrawBudget: 8, redrawRefill: 3, rounds: 5 } as const;
 type Outcome = 'player' | 'opponent' | 'draw';
 const SIDE_GAMES = ['blackjack', 'high-card', 'golf'] as const;
 const ROUND_GAMES = ['poker', ...SIDE_GAMES] as const;
@@ -51,6 +51,7 @@ interface BestHandRoundResult {
   readonly opponent: BestHandPlay;
   readonly opponentDiscards: Seat['discards'];
   readonly cardPointsBrokeTie: boolean;
+  readonly redrawRefill: number;
   readonly outcome: Outcome;
 }
 
@@ -340,10 +341,16 @@ function finishRound(
   const opponentCardPoints = match.opponentCardPoints + opponent.score.cardPoints;
   const remainingRounds = BEST_HAND_RULES.rounds - match.round;
   const complete = remainingRounds === 0 || Math.abs(playerWins - opponentWins) > remainingRounds;
+  const redrawRefill = !complete &&
+    match.player.drawPile.length === opponentSeat.drawPile.length &&
+    match.player.redrawsLeft === 0 && opponentSeat.redrawsLeft === 0
+    ? BEST_HAND_RULES.redrawRefill : 0;
   return {
-    ...match, opponent: opponentSeat, playerWins, opponentWins, playerCardPoints, opponentCardPoints,
+    ...match, playerWins, opponentWins, playerCardPoints, opponentCardPoints,
+    player: redrawRefill ? { ...match.player, redrawsLeft: redrawRefill } : match.player,
+    opponent: redrawRefill ? { ...opponentSeat, redrawsLeft: redrawRefill } : opponentSeat,
     discardDifference: match.discardDifference + match.player.discards.flat().length - opponentSeat.discards.flat().length,
-    result: { player, opponent, opponentDiscards: opponentSeat.discards, outcome, cardPointsBrokeTie },
+    result: { player, opponent, opponentDiscards: opponentSeat.discards, outcome, cardPointsBrokeTie, redrawRefill },
     outcome: complete ? compareScores(playerWins, opponentWins, playerCardPoints, opponentCardPoints) : null,
   };
 }

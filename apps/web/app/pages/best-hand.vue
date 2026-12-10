@@ -165,7 +165,7 @@ function cardLabel(card: Card): string {
           <UButton label="Rules" color="neutral" variant="outline" />
           <template #body>
             <p class="max-w-xl text-muted">
-              Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side can replace up to {{ BEST_HAND_RULES.redrawBudget }} cards per match across Poker, Golf, and Blackjack. High Card only comes up when your discard counts and deck positions differ.
+              Open with Poker, then mix in Blackjack, Golf, and High Card. You and the AI each draw from your own copy of the same shuffled deck. Each side starts with {{ BEST_HAND_RULES.redrawBudget }} redraws to spend across Poker, Golf, and Blackjack. If both pools are empty and both decks are at the same position after a round, each side gets {{ BEST_HAND_RULES.redrawRefill }} more redraws before the next round. High Card only comes up when your discard counts and deck positions differ.
             </p>
           </template>
         </UModal>
@@ -288,6 +288,9 @@ function cardLabel(card: Card): string {
       <section v-else data-testid="best-hand-reveal" aria-labelledby="best-hand-result" class="space-y-4">
         <div role="status">
           <h2 id="best-hand-result" class="text-xl font-semibold">{{ roundMessage }}</h2>
+          <p v-if="result.redrawRefill" class="text-sm text-muted">
+            You and the AI each gained {{ result.redrawRefill }} discards.
+          </p>
           <p v-if="result.cardPointsBrokeTie" class="text-sm text-muted" data-testid="best-hand-round-tiebreak">
             Card-point tiebreak · You {{ result.player.score.cardPoints }} · AI {{ result.opponent.score.cardPoints }}
           </p>
