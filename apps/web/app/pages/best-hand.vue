@@ -8,12 +8,15 @@ import {
 
 useHead({ title: 'Best Hand vs. AI · PokerManic' });
 
+const toast = useToast();
 const match = shallowRef<BestHandMatch | null>(null);
 const recordKey = 'pokermanic.best-hand.record.v1';
 const matchRecord = ref({
   wins: 0, losses: 0, draws: 0,
   games: { wins: 0, losses: 0, draws: 0 },
   winsByGame: { poker: 0, blackjack: 0, golf: 0, 'high-card': 0 },
+  lifetimeCardPoints: 0,
+  feats: { justBarely: false, sonOfA: false, cuuute: false, hellaPosh: false, skinAndBones: false, monkey: false },
 });
 const achievements = computed(() => [
   { id: 'first-game', name: 'First Hand', goal: 'Win a game.', progress: matchRecord.value.games.wins, target: 1 },
@@ -28,9 +31,21 @@ const achievements = computed(() => [
     id: 'all-games', name: 'All-Rounder', goal: 'Win a game in each of the four modes.',
     progress: Object.values(matchRecord.value.winsByGame).filter(wins => wins > 0).length, target: 4,
   },
+  { id: 'just-barely', name: 'Just Barely', goal: 'Win a match tied on round wins by 1–10 card points.', progress: Number(matchRecord.value.feats.justBarely), target: 1 },
+  { id: 'son-of-a', name: 'Son of a', goal: 'Lose a match tied on round wins by 1–10 card points.', progress: Number(matchRecord.value.feats.sonOfA), target: 1 },
+  ...[1000, 2000, 3000].map(target => ({
+    id: `card-points-${target}`, name: 'M'.repeat(target / 1000),
+    goal: `Score ${target} lifetime card points.`, progress: matchRecord.value.lifetimeCardPoints, target,
+  })),
+  { id: 'cuuute', name: 'Cuuute', goal: 'Finish a Golf hand with fewer than 20 card points.', progress: Number(matchRecord.value.feats.cuuute), target: 1 },
+  { id: 'hella-posh', name: 'Hella Posh', goal: 'Score a Royal Flush in Poker.', progress: Number(matchRecord.value.feats.hellaPosh), target: 1 },
+  { id: 'skin-and-bones', name: 'Skin and Bones', goal: 'Score four 2s in Golf or Poker.', progress: Number(matchRecord.value.feats.skinAndBones), target: 1 },
+  { id: 'monkey', name: "This Monkey's Gone to Heaven", goal: 'Score a Poker straight containing 5, 6, and 7.', progress: Number(matchRecord.value.feats.monkey), target: 1 },
 ].map(entry => ({ ...entry, unlocked: entry.progress >= entry.target })));
 const unlockedAchievements = computed(() => achievements.value.filter(entry => entry.unlocked));
-const newAchievements = ref<string[]>([]);
+function showAchievementToast(name: string) {
+  toast.add({ title: 'Achievement unlocked', description: name, icon: 'i-lucide-trophy', color: 'success' });
+}
 
 function storedCount(value: unknown): number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
@@ -57,12 +72,45 @@ onMounted(() => {
           golf: storedCount(stored.winsByGame?.golf),
           'high-card': storedCount(stored.winsByGame?.['high-card']),
         },
+        lifetimeCardPoints: storedCount(stored.lifetimeCardPoints),
+        feats: {
+          justBarely: stored.feats?.justBarely === true,
+          sonOfA: stored.feats?.sonOfA === true,
+          cuuute: stored.feats?.cuuute === true,
+          hellaPosh: stored.feats?.hellaPosh === true,
+          skinAndBones: stored.feats?.skinAndBones === true,
+          monkey: stored.feats?.monkey === true,
+        },
       };
     }
   } catch {
     // The record still works for the current session when storage is unavailable.
   }
 });
+
+function recordAchievementProgress(match: BestHandMatch, play: NonNullable<BestHandMatch['result']>['player']) {
+  const record = matchRecord.value;
+  const golfTotal = match.game === 'golf' ? scoreBestGolf(play.cards).total : null;
+  record.lifetimeCardPoints += golfTotal ?? play.score.cardPoints;
+
+  const margin = match.playerCardPoints - match.opponentCardPoints;
+  if (match.outcome && match.playerWins === match.opponentWins && Math.abs(margin) <= 10) {
+    record.feats.justBarely ||= match.outcome === 'player' && margin > 0;
+    record.feats.sonOfA ||= match.outcome === 'opponent' && margin < 0;
+  }
+
+  const pokerScore = match.game === 'poker' ? scoreBestHand(play.cards) : null;
+  if (golfTotal !== null) record.feats.cuuute ||= golfTotal < 20;
+  if (golfTotal !== null || pokerScore) {
+    const scoringCards = pokerScore ? pokerScore.scoringCardIndices.map(index => play.cards[index]!) : play.cards;
+    record.feats.skinAndBones ||= scoringCards.filter(card => card.rank === '2').length === 4;
+    record.feats.hellaPosh ||= pokerScore?.category === 'royal_flush';
+    if (pokerScore?.category === 'straight' || pokerScore?.category === 'straight_flush') {
+      const ranks = new Set<Card['rank']>(scoringCards.map(card => card.rank));
+      record.feats.monkey ||= ranks.has('5') && ranks.has('6') && ranks.has('7');
+    }
+  }
+}
 
 function applyRoundResult(next: BestHandMatch) {
   const previous = match.value;
@@ -72,9 +120,10 @@ function applyRoundResult(next: BestHandMatch) {
   matchRecord.value.games[outcomeCounter[next.result.outcome]]++;
   if (next.result.outcome === 'player') matchRecord.value.winsByGame[next.game]++;
   if (next.outcome && !previous?.outcome) matchRecord.value[outcomeCounter[next.outcome]]++;
-  newAchievements.value = unlockedAchievements.value
+  recordAchievementProgress(next, next.result.player);
+  unlockedAchievements.value
     .filter(entry => !previouslyUnlocked.has(entry.id))
-    .map(entry => entry.name);
+    .forEach(entry => showAchievementToast(entry.name));
   try {
     localStorage.setItem(recordKey, JSON.stringify(matchRecord.value));
   } catch {
@@ -218,6 +267,9 @@ function cardLabel(card: Card): string {
                 </span>
               </li>
             </ul>
+            <UButton class="mt-4" color="neutral" variant="outline" @click="showAchievementToast('Test')">
+              Test
+            </UButton>
           </template>
         </UModal>
         <UModal title="Best Hand rules">
@@ -347,9 +399,6 @@ function cardLabel(card: Card): string {
       <section v-else data-testid="best-hand-reveal" aria-labelledby="best-hand-result" class="space-y-4">
         <div role="status">
           <h2 id="best-hand-result" class="text-xl font-semibold">{{ roundMessage }}</h2>
-          <p v-if="newAchievements.length" class="mt-1 text-sm font-semibold text-amber-600 dark:text-amber-400">
-            {{ newAchievements.length === 1 ? 'Achievement unlocked' : 'Achievements unlocked' }} · {{ newAchievements.join(', ') }}
-          </p>
           <p v-if="result.redrawRefill" class="text-sm text-muted">
             You and the AI each gained {{ result.redrawRefill }} discards.
           </p>
