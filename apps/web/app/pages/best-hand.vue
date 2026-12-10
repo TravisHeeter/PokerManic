@@ -184,7 +184,10 @@ const roundMessage = computed(() => {
   return 'Round drawn';
 });
 const revealedPlays = computed(() => result.value
-  ? [{ label: 'You', play: result.value.player }, { label: 'AI', play: result.value.opponent }]
+  ? [
+      { label: 'You', play: result.value.player, won: result.value.outcome === 'player' },
+      { label: 'AI', play: result.value.opponent, won: result.value.outcome === 'opponent' },
+    ]
   : []);
 
 function startMatch() {
@@ -416,10 +419,14 @@ function cardLabel(card: Card): string {
             @click="resultSortMode = mode">{{ label }}</UButton>
         </div>
         <div class="grid gap-3 sm:grid-cols-2">
-          <section v-for="{ label, play } in revealedPlays" :key="label" :aria-label="label + ' played'"
-            class="space-y-3 rounded-xl border border-default bg-elevated/30 p-4">
+          <section v-for="{ label, play, won } in revealedPlays" :key="label" :aria-label="label + ' played'"
+            class="space-y-3 rounded-xl border p-4"
+            :class="won ? 'border-success bg-success/10' : 'border-default bg-elevated/30'">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 class="text-sm font-semibold">{{ label }}</h3>
+              <div class="flex flex-wrap items-baseline gap-2">
+                <h3 class="text-sm font-semibold">{{ label }}</h3>
+                <span v-if="won" class="text-xs font-medium text-success">Round winner</span>
+              </div>
               <strong v-if="match.game !== 'high-card'" class="tabular-nums">{{ play.score.score }} points</strong>
             </div>
             <p class="text-sm text-muted">
