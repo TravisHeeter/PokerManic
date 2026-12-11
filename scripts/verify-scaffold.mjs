@@ -15,6 +15,7 @@ for (const path of [
   'apps/web/nuxt.config.ts',
   'apps/web/server/api/health.get.ts',
   'apps/web/app/pages/index.vue',
+  'apps/web/app/pages/manic.vue',
   'scripts/smoke.mjs',
 ]) assert.ok(existsSync(join(root, path)), `Missing ${path}`);
 for (const pkg of ['package.json', 'apps/api/package.json', 'apps/web/package.json', 'packages/contracts/package.json']) {

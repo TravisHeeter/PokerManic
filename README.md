@@ -121,7 +121,7 @@ future steps and are not part of this initial standard-deck model.
 ## Milestone page requirement (every milestone)
 
 Each milestone, including backend-only or engine-only work, **must update** the
-summary on `apps/web/app/pages/index.vue`. Include the current milestone label,
+summary on `apps/web/app/pages/manic.vue`. Include the current milestone label,
 features completed, honest UI limitations, and next step. Update the SSR assertions
 in `scripts/smoke.mjs` to cover the newly displayed milestone and include them
 in the existing CI gate before merging. This is a required acceptance criterion,
@@ -286,7 +286,7 @@ The initial single-file Nuxt game page has been separated into components under 
 - `DevelopmentProgress.vue` — milestone overview.
 - `SystemStatus.vue` — backend status and retry controls.
 
-`apps/web/app/pages/index.vue` remains the **single stateful page orchestrator**: it calls the pure `@pokermanic/engine`, owns run/progression state, and passes data into child components through typed props. Components send typed events back to the page for game actions. The gameplay rules and public UI behaviors are unchanged. These components are auto-imported by Nuxt; no manual registration or global stores are necessary.
+`apps/web/app/pages/manic.vue` remains the **single stateful page orchestrator**: it calls the pure `@pokermanic/engine`, owns run/progression state, and passes data into child components through typed props. Components send typed events back to the page for game actions. The gameplay rules and public UI behaviors are unchanged. These components are auto-imported by Nuxt; no manual registration or global stores are necessary.
 
 Run `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm smoke` and manually verify card selection, auto/manual modes, shop purchases during a round, scoring, discards, next-round progression, and restarting a run. This is a refactor within **Milestone 5**, not a new milestone.
 

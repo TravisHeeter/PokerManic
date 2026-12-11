@@ -48,8 +48,8 @@ await run('Swagger JSON documents both endpoints', async () => {
   assert.ok(document.paths['/api/health/echo'].post.requestBody);
 });
 
-await run('Nuxt SSR renders current milestone and connected home page', async () => {
-  const response = await fetch(webUrl);
+await run('Nuxt SSR renders the Manic game and current milestone', async () => {
+  const response = await fetch(`${webUrl}/manic`);
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /PokerManic/);
@@ -97,7 +97,7 @@ await run('Nuxt SSR renders current milestone and connected home page', async ()
     assert.match(html, new RegExp(`data-testid="milestone-${milestone}"`));
   }
   assert.match(html, /data-testid="milestone-10"[^>]*>[\s\S]*?Milestone 10[\s\S]*?Best Hand vs\. AI/);
-  assert.match(html, /href="\/best-hand"/);
+  assert.match(html, /href="\/modes"/);
   assert.match(html, /Transcendence/);
   // The milestone badges are verified individually above; do not scan across unrelated panels.
   assert.match(html, /God Mode/);
@@ -128,13 +128,13 @@ await run('Nuxt SSR renders current milestone and connected home page', async ()
   assert.match(html, /data-testid="upgrade-chip-balance"[^>]*>\s*0\s*</);
 });
 
-await run('Best Hand vs. AI is reachable from the homepage', async () => {
+await run('Best Hand vs. AI can be opened directly', async () => {
   const response = await fetch(`${webUrl}/best-hand`);
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /Best Hand vs\. AI/);
   assert.match(html, /Start match/);
-  assert.match(html, /href="\/"/);
+  assert.match(html, /href="\/modes"/);
   assert.doesNotMatch(html, /data-testid="best-hand-reveal"/);
 });
 
@@ -189,13 +189,13 @@ await run('Settings opens in a mobile-friendly Nuxt UI modal and retains customi
   assert.match(card, /pm-card-center-suit/);
   assert.match(settings, /type="radio" name="suit-palette"/);
   assert.doesNotMatch(settings, /custom-suit-|reset-selected-suit-color|chooseColor/);
-  const page = await readFile(new URL('../apps/web/app/pages/index.vue', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../apps/web/app/pages/manic.vue', import.meta.url), 'utf8');
   assert.match(page, /v-model:selected-palette="selectedPalette"/);
   assert.match(page, /suitPaletteColors\(selectedPalette\.value\)/);
 });
 
 await run('Materia discovery presents modal for equip or storage', async () => {
-  const page = await readFile(new URL('../apps/web/app/pages/index.vue', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../apps/web/app/pages/manic.vue', import.meta.url), 'utf8');
   const modal = await readFile(new URL('../apps/web/app/components/MateriaDiscoveryModal.vue', import.meta.url), 'utf8');
   assert.match(page, /<MateriaDiscoveryModal/);
   assert.match(page, /@acquire="acquireDiscoveredMateria"/);

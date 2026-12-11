@@ -16,6 +16,26 @@ body {
   background: radial-gradient(circle at 20% 15%, #1a2830 0%, #090c15 55%, #07090d 100%);
 }
 
+.game-page-enter-active {
+  transition: opacity 280ms ease-out;
+}
+
+.game-page-leave-active {
+  transition: opacity 160ms ease-in;
+}
+
+.game-page-enter-from,
+.game-page-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-page-enter-active,
+  .game-page-leave-active {
+    transition: none;
+  }
+}
+
 
 /* Nine card presentations; selectors live on the hand to avoid rerendering or touching scoring logic.
    Fonts use dependable local fallbacks, so the deck remains readable offline. */

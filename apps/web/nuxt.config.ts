@@ -16,6 +16,7 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   devtools: { enabled: true },
   app: {
+    pageTransition: { name: 'game-page', mode: 'out-in' },
     head: {
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg?v=1' },

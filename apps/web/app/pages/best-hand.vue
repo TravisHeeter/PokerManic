@@ -8,6 +8,7 @@ import {
 
 useHead({ title: 'Best Hand vs. AI · PokerManic' });
 
+const route = useRoute();
 const toast = useToast();
 const match = shallowRef<BestHandMatch | null>(null);
 const recordKey = 'pokermanic.best-hand.record.v1';
@@ -197,6 +198,10 @@ function startMatch() {
   selected.value = [];
 }
 
+onMounted(() => {
+  if (route.query.start === '1') startMatch();
+});
+
 function toggleCard(index: number) {
   if (selected.value.includes(index)) {
     selected.value = selected.value.filter(value => value !== index);
@@ -243,7 +248,7 @@ function cardLabel(card: Card): string {
 <template>
   <UContainer class="max-w-4xl space-y-6 py-8 sm:py-14">
     <nav aria-label="Game modes">
-      <UButton to="/" variant="ghost" color="neutral" icon="i-lucide-arrow-left">Solo run</UButton>
+      <UButton to="/modes" variant="ghost" color="neutral" icon="i-lucide-arrow-left">Game modes</UButton>
     </nav>
 
     <header class="space-y-2">
@@ -314,18 +319,11 @@ function cardLabel(card: Card): string {
       </div>
     </header>
 
-    <div v-if="!match" class="flex flex-col items-start gap-4">
-      <img
-        src="/pokermanic-splash.webp"
-        alt="PokerManic"
-        width="1200"
-        height="600"
-        class="w-full max-w-2xl rounded-xl"
-      >
+    <div v-if="!match && route.query.start !== '1'">
       <UButton size="lg" icon="i-lucide-play" @click="startMatch">Start match</UButton>
     </div>
 
-    <template v-else>
+    <template v-if="match">
       <div class="grid grid-cols-3 items-center gap-2 rounded-xl border border-default bg-elevated/40 p-4 text-center">
         <div class="text-sm text-muted">
           You
