@@ -19,6 +19,7 @@ interface Seat {
 export interface BestHandMatch {
   readonly seed: number;
   readonly round: number;
+  readonly openingPokerReplays: number;
   readonly game: RoundGame;
   readonly gameOrder: readonly RoundGame[];
   readonly player: Seat;
@@ -52,6 +53,7 @@ interface BestHandRoundResult {
   readonly opponentDiscards: Seat['discards'];
   readonly cardPointsBrokeTie: boolean;
   readonly redrawRefill: number;
+  readonly replayOpeningPoker: boolean;
   readonly outcome: Outcome;
 }
 
@@ -109,7 +111,7 @@ export function startBestHandMatch(seed: number): BestHandMatch {
     redrawsLeft: BEST_HAND_RULES.redrawBudget,
   };
   return {
-    seed, round, gameOrder: matchGames, ...dealRound(startingDraws, startingDraws, 'poker', 0),
+    seed, round, openingPokerReplays: 0, gameOrder: matchGames, ...dealRound(startingDraws, startingDraws, 'poker', 0),
     playerWins: 0, opponentWins: 0, playerCardPoints: 0, opponentCardPoints: 0,
     discardDifference: 0, result: null, outcome: null,
   };
@@ -337,12 +339,13 @@ function finishRound(
 ): BestHandMatch {
   const playerWins = match.playerWins + Number(outcome === 'player');
   const opponentWins = match.opponentWins + Number(outcome === 'opponent');
-  const playerCardPoints = match.playerCardPoints + player.score.cardPoints;
-  const opponentCardPoints = match.opponentCardPoints + opponent.score.cardPoints;
   const remainingRounds = BEST_HAND_RULES.rounds - match.round;
+  const decksAligned = match.player.drawPile.length === opponentSeat.drawPile.length;
+  const replayOpeningPoker = match.round === 1 && match.game === 'poker' && outcome === 'draw' && decksAligned;
+  const playerCardPoints = match.playerCardPoints + (replayOpeningPoker ? 0 : player.score.cardPoints);
+  const opponentCardPoints = match.opponentCardPoints + (replayOpeningPoker ? 0 : opponent.score.cardPoints);
   const complete = remainingRounds === 0 || Math.abs(playerWins - opponentWins) > remainingRounds;
-  const redrawRefill = !complete &&
-    match.player.drawPile.length === opponentSeat.drawPile.length &&
+  const redrawRefill = !complete && decksAligned &&
     match.player.redrawsLeft === 0 && opponentSeat.redrawsLeft === 0
     ? BEST_HAND_RULES.redrawRefill : 0;
   return {
@@ -350,13 +353,27 @@ function finishRound(
     player: redrawRefill ? { ...match.player, redrawsLeft: redrawRefill } : match.player,
     opponent: redrawRefill ? { ...opponentSeat, redrawsLeft: redrawRefill } : opponentSeat,
     discardDifference: match.discardDifference + match.player.discards.flat().length - opponentSeat.discards.flat().length,
-    result: { player, opponent, opponentDiscards: opponentSeat.discards, outcome, cardPointsBrokeTie, redrawRefill },
+    result: { player, opponent, opponentDiscards: opponentSeat.discards, outcome, cardPointsBrokeTie, redrawRefill, replayOpeningPoker },
     outcome: complete ? compareScores(playerWins, opponentWins, playerCardPoints, opponentCardPoints) : null,
   };
 }
 
 export function advanceBestHandRound(match: BestHandMatch): BestHandMatch {
   if (!match.result || match.outcome) throw new Error('There is no next round.');
+  if (match.result.replayOpeningPoker) {
+    const openingPokerReplays = match.openingPokerReplays + 1;
+    // Keep later rounds' cards available if the opening hand uses up the deck.
+    const freshDeck = bestHandDrawsRemaining(match) < OPENING_CARDS.poker
+      ? shuffleDeck(createStandardDeck(), seededRandom(match.seed ^ Math.imul(openingPokerReplays, 0x9e3779b9)))
+      : null;
+    const player = { ...match.player, drawPile: freshDeck ?? match.player.drawPile };
+    const opponent = { ...match.opponent, drawPile: freshDeck ?? match.opponent.drawPile };
+    return {
+      ...match, openingPokerReplays,
+      ...dealRound(player, opponent, 'poker', match.discardDifference),
+      result: null,
+    };
+  }
   const round = match.round + 1;
   return {
     ...match, round,
