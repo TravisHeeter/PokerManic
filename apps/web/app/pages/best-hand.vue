@@ -115,7 +115,7 @@ function recordAchievementProgress(match: BestHandMatch, play: NonNullable<BestH
 function applyRoundResult(next: BestHandMatch) {
   const previous = match.value;
   match.value = next;
-  if (previous?.result || !next.result) return;
+  if (previous?.result || !next.result || next.result.replayOpeningPoker) return;
   const previouslyUnlocked = new Set(unlockedAchievements.value.map(entry => entry.id));
   matchRecord.value.games[outcomeCounter[next.result.outcome]]++;
   if (next.result.outcome === 'player') matchRecord.value.winsByGame[next.game]++;
@@ -176,6 +176,7 @@ const preview = computed(() => {
 });
 const roundMessage = computed(() => {
   if (!result.value || !match.value) return '';
+  if (result.value.replayOpeningPoker) return 'Opening Poker hand tied';
   if (match.value.outcome === 'player') return 'You win the match';
   if (match.value.outcome === 'opponent') return 'AI wins the match';
   if (match.value.outcome === 'draw') return 'Match drawn';
@@ -402,6 +403,9 @@ function cardLabel(card: Card): string {
       <section v-else data-testid="best-hand-reveal" aria-labelledby="best-hand-result" class="space-y-4">
         <div role="status">
           <h2 id="best-hand-result" class="text-xl font-semibold">{{ roundMessage }}</h2>
+          <p v-if="result.replayOpeningPoker" class="text-sm text-muted">
+            Both decks are at the same position. Play another Poker hand in Round 1.
+          </p>
           <p v-if="result.redrawRefill" class="text-sm text-muted">
             You and the AI each gained {{ result.redrawRefill }} discards.
           </p>
@@ -457,6 +461,7 @@ function cardLabel(card: Card): string {
           </template>
         </div>
         <UButton v-if="match.outcome" icon="i-lucide-rotate-ccw" @click="startMatch">Rematch</UButton>
+        <UButton v-else-if="result.replayOpeningPoker" icon="i-lucide-arrow-right" @click="nextRound">Play another Poker hand</UButton>
         <UButton v-else icon="i-lucide-arrow-right" @click="nextRound">Next round</UButton>
       </section>
     </template>

@@ -172,9 +172,34 @@ describe('Best Hand vs. AI', () => {
       opponent: { score: { score: 5, cardPoints: 10 } },
     });
     expect(ace.playerWins).toBe(1);
-    expect(commitBestHand({ ...match, player, opponent }, [1]).result?.outcome).toBe('draw');
+    expect(commitBestHand({ ...match, round: 2, player, opponent }, [1]).result)
+      .toMatchObject({ outcome: 'draw', replayOpeningPoker: false });
     const pair = { ...opponent, hand: [{ rank: '2', suit: 'clubs' }, { rank: '2', suit: 'spades' }] as const };
     expect(commitBestHand({ ...match, player, opponent: pair }, [0]).result?.outcome).toBe('opponent');
+  });
+
+  it('keeps replaying a tied opening hand while the deck positions match', () => {
+    const match = startBestHandMatch(66);
+    const hand = [{ rank: 'A', suit: 'hearts' }] as const;
+    const tie = (current: BestHandMatch) => commitBestHand({
+      ...current,
+      player: { ...current.player, hand },
+      opponent: { ...current.opponent, hand, discards: [[], []] },
+    }, [0]);
+
+    const first = tie(match);
+    expect(first.result).toMatchObject({ outcome: 'draw', replayOpeningPoker: true });
+    expect(first).toMatchObject({ playerCardPoints: 0, opponentCardPoints: 0 });
+    const replay = advanceBestHandRound(first);
+    expect(replay).toMatchObject({ round: 1, game: 'poker', result: null });
+    expect(replay.player.hand).toEqual(match.player.drawPile.slice(0, BEST_HAND_RULES.handSize));
+    expect(advanceBestHandRound(tie(replay)).round).toBe(1);
+
+    const diverged = tie({
+      ...replay, player: { ...replay.player, drawPile: replay.player.drawPile.slice(1) },
+    });
+    expect(diverged.result).toMatchObject({ outcome: 'draw', replayOpeningPoker: false });
+    expect(advanceBestHandRound(diverged).round).toBe(2);
   });
 
   it('uses accumulated card points when the match ends with equal round wins', () => {
