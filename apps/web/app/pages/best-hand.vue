@@ -369,6 +369,12 @@ function cardLabel(card: Card): string {
             @toggle="toggleCard(originalIndex)" />
         </div>
 
+        <p v-if="golf" aria-live="polite" aria-atomic="true" class="space-y-1" data-testid="best-hand-preview">
+          <span class="block text-sm font-medium text-muted">Hand score</span>
+          <strong class="block text-5xl leading-none font-bold text-success tabular-nums">{{ golf.score }}</strong>
+          <span class="block text-sm text-muted">{{ golf.total }} card points</span>
+        </p>
+
         <div class="flex flex-wrap items-center gap-2">
           <template v-if="blackjack">
             <UButton :disabled="blackjack.score >= 21 || !drawsLeft || !redrawsLeft" icon="i-lucide-plus" @click="hitCard">Hit</UButton>
@@ -388,9 +394,8 @@ function cardLabel(card: Card): string {
           </span>
           {{ discardBlockReason || `Discarding ${selected.length} will use ${selected.length} ${selected.length === 1 ? 'redraw' : 'redraws'}.` }}
         </p>
-        <p aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
+        <p v-if="!golf" aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
           <template v-if="blackjack">{{ blackjack.label }} · {{ blackjack.score }} points</template>
-          <template v-else-if="golf">{{ golf.total }} card points · Score {{ golf.score }}</template>
           <template v-else-if="preview">
             {{ preview.label }} · {{ preview.score }} points · {{ preview.cardPoints }} card points
           </template>
