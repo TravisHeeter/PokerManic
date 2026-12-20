@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { Card } from '@pokermanic/contracts';
 import {
-  BEST_HAND_RULES, advanceBestHandRound, bestHandDrawsRemaining, cardIdentity, commitBestHand, discardBestHandCards,
-  hitBestHand, scoreRun21Hand, scoreRun21, scoreBestGolf, scoreBestHand, bestHandPlayableCards, bestGolfCards, sortHandForDisplay, startBestHandMatch,
+  BEST_HAND_RULES, advanceBestHandRound, scoreBestGolf, scoreBestHand, startBestHandMatch,
   type BestHandMatch, type HandSortMode,
 } from '@pokermanic/engine';
 
@@ -132,127 +131,22 @@ function applyRoundResult(next: BestHandMatch) {
   }
 }
 
-const selected = ref<number[]>([]);
 const sortMode = ref<HandSortMode>('rank');
 const resultSortMode = ref<HandSortMode>('dealt');
-const sortOptions = [
-  { mode: 'dealt', label: 'Dealt order' },
-  { mode: 'rank', label: 'Rank' },
-  { mode: 'suit', label: 'Suit' },
-] as const;
-const gameDetails = {
-  poker: { title: 'Best Poker Hand', rules: 'Draw seven cards from your deck. Use personal cards and the shared pool to play up to five cards. Only personal cards may be discarded. Card points break equal scores. Face cards count 10 and aces 11.' },
-  blackjack: { title: 'Run 21', rules: 'Build five independent hands. Hits use the discard pool. Exactly 21 or five cards locks for 21 points; busts lock for zero. Play all five hands together.' },
-  'high-card': { title: 'High Card', rules: 'Each side reveals the next card from their deck. Highest rank wins, with ace high. Equal ranks draw.' },
-  golf: { title: 'Golf', rules: 'Choose five cards from your hand and the shared pool for the lowest total. Only personal cards may be discarded (up to two actions). Your score is 100 minus your total. Face cards count 10 and aces 11.' },
-} as const;
-const game = computed(() => match.value ? gameDetails[match.value.game] : null);
-const playerHand = computed(() => match.value?.player.hand ?? []);
-const availableCards = computed(() => match.value ? bestHandPlayableCards(match.value) : []);
-const sharedPool = computed(() => match.value && (match.value.game === 'poker' || match.value.game === 'golf') ? match.value.cardPool : []);
-const personalSelected = computed(() => selected.value.filter(index => index < playerHand.value.length));
-const displayedCards = computed(() => sortHandForDisplay(playerHand.value, sortMode.value));
-const result = computed(() => match.value?.result);
-const discardsLeft = computed(() => BEST_HAND_RULES.discards - (match.value?.player.discards.length ?? 0));
-const lastDiscardCount = computed(() => match.value?.player.discards.at(-1)?.length ?? 0);
-const redrawsLeft = computed(() => match.value?.player.redrawsLeft ?? 0);
-const drawsLeft = computed(() => match.value ? bestHandDrawsRemaining(match.value) : 0);
-const discardCapacity = computed(() => discardsLeft.value > 0
-  ? Math.max(0, Math.min(BEST_HAND_RULES.maxCards, playerHand.value.length, drawsLeft.value, redrawsLeft.value))
-  : 0);
-const discardBlockReason = computed(() => {
-  if (!discardsLeft.value) return 'You’ve used both discard actions this round.';
-  if (!redrawsLeft.value) return 'You’ve used all eight redraws for this match.';
-  if (!drawsLeft.value) return 'The remaining cards are reserved for later rounds.';
-  if (selected.value.some(index => index >= playerHand.value.length)) return 'Shared pool cards cannot be discarded.';
-  if (!personalSelected.value.length) return 'Select the cards you want to replace.';
-  const limit = discardCapacity.value;
-  if (selected.value.length > limit) {
-    return `You selected ${selected.value.length} cards. Select ${limit} or fewer to discard.`;
-  }
-  return '';
-});
-const run21Hands = computed(() => match.value?.game === 'blackjack' ? match.value.player.run21Hands ?? [] : []);
-const blackjack = computed(() => match.value?.game === 'blackjack' ? scoreRun21(run21Hands.value) : null);
-const golf = computed(() => {
-  if (match.value?.game !== 'golf') return null;
-  const picked = availableCards.value.filter((_, index) => selected.value.includes(index));
-  return picked.length === 5 ? scoreBestGolf(picked) : scoreBestGolf(bestGolfCards(availableCards.value));
-});
-const preview = computed(() => {
-  if (match.value?.game !== 'poker') return null;
-  const cards = availableCards.value.filter((_, index) => selected.value.includes(index));
-  return cards.length ? scoreBestHand(cards) : null;
-});
-const roundMessage = computed(() => {
-  if (!result.value || !match.value) return '';
-  if (result.value.replayOpeningPoker) return 'Opening Poker hand tied';
-  if (match.value.outcome === 'player') return 'You win the match';
-  if (match.value.outcome === 'opponent') return 'AI wins the match';
-  if (match.value.outcome === 'draw') return 'Match drawn';
-  if (result.value.outcome === 'player') return 'You win the round';
-  if (result.value.outcome === 'opponent') return 'AI wins the round';
-  return 'Round drawn';
-});
-const revealedPlays = computed(() => result.value
-  ? [
-      { label: 'You', play: result.value.player, won: result.value.outcome === 'player' },
-      { label: 'AI', play: result.value.opponent, won: result.value.outcome === 'opponent' },
-    ]
-  : []);
+const roundKey = computed(() => match.value ? `${match.value.seed}:${match.value.round}:${match.value.openingPokerReplays}` : '');
 
 function startMatch() {
   const [seed] = crypto.getRandomValues(new Uint32Array(1));
   match.value = startBestHandMatch(seed!);
-  selected.value = [];
 }
 
 onMounted(() => {
   if (route.query.start === '1') startMatch();
 });
 
-function toggleCard(index: number) {
-  if (selected.value.includes(index)) {
-    selected.value = selected.value.filter(value => value !== index);
-  } else if (selected.value.length < BEST_HAND_RULES.maxCards) {
-    selected.value = [...selected.value, index];
-  }
-}
-
-function discardSelection() {
-  if (!match.value || discardBlockReason.value) return;
-  match.value = discardBestHandCards(match.value, selected.value);
-  selected.value = [];
-}
-
-function commitSelection() {
-  if (!match.value || (match.value.game === 'poker' && !selected.value.length) ||
-      (match.value.game === 'golf' && selected.value.length !== 5)) return;
-  applyRoundResult(commitBestHand(match.value, match.value.game === 'poker' || match.value.game === 'golf' ? selected.value : []));
-  selected.value = [];
-}
-
-function hitCard(handIndex: number) {
-  if (!match.value) return;
-  match.value = hitBestHand(match.value, handIndex);
-  selected.value = [];
-}
-
 function nextRound() {
   if (!match.value) return;
   match.value = advanceBestHandRound(match.value);
-  selected.value = [];
-}
-
-const suitColors: Record<Card['suit'], string> = {
-  spades: '#000000',
-  hearts: '#b91c1c',
-  diamonds: '#15803d',
-  clubs: '#1d4ed8',
-};
-const suitSymbols: Record<Card['suit'], string> = { clubs: '♣', diamonds: '♦', hearts: '♥', spades: '♠' };
-function cardLabel(card: Card): string {
-  return card.rank + suitSymbols[card.suit];
 }
 </script>
 
@@ -349,169 +243,16 @@ function cardLabel(card: Card): string {
         </div>
       </div>
 
-      <div v-if="game" class="space-y-1">
-        <h2 class="text-xl font-semibold" data-testid="best-hand-round-game">{{ game.title }}</h2>
-        <p v-if="!result" class="text-sm text-muted">{{ game.rules }}</p>
-      </div>
+      <BestHandPoker v-if="match.game === 'poker'" :key="'Poker-' + roundKey" :match="match" v-model:sort-mode="sortMode" v-model:result-sort-mode="resultSortMode" @update="applyRoundResult" />
+      <BestHandGolf v-else-if="match.game === 'golf'" :key="'Golf-' + roundKey" :match="match" v-model:sort-mode="sortMode" v-model:result-sort-mode="resultSortMode" @update="applyRoundResult" />
+      <BestHandRun21 v-else-if="match.game === 'blackjack'" :key="'Run21-' + roundKey" :match="match" v-model:result-sort-mode="resultSortMode" @update="applyRoundResult" />
+      <BestHandHighCard v-else :key="'HighCard-' + roundKey" :match="match" v-model:result-sort-mode="resultSortMode" @update="applyRoundResult" />
 
-      <UButton v-if="!result && match.game === 'high-card'" icon="i-lucide-eye" @click="commitSelection">
-        Reveal cards
-      </UButton>
-
-      <section v-else-if="!result && blackjack" class="space-y-4" aria-label="Run 21 hands">
-        <div class="space-y-2">
-          <div v-for="(cards, index) in run21Hands" :key="index" class="flex flex-wrap items-center gap-3 rounded-xl border-2 p-3"
-            :class="scoreRun21Hand(cards).bust ? 'border-red-500 bg-red-500/10' : scoreRun21Hand(cards).locked ? 'border-amber-400 bg-amber-400/10' : 'border-success/60'">
-            <div class="w-16 shrink-0">
-              <p class="text-xs text-muted">Hand {{ index + 1 }}</p>
-              <strong class="text-2xl tabular-nums" :class="scoreRun21Hand(cards).bust ? 'text-error' : scoreRun21Hand(cards).locked ? 'text-amber-400' : 'text-success'">{{ scoreRun21Hand(cards).score }}</strong>
-            </div>
-            <div class="flex flex-1 flex-wrap gap-1.5" data-card-style="classic">
-              <span v-for="card in cards" :key="cardIdentity(card)" class="flex h-14 w-10 flex-col items-center justify-center rounded-md border border-stone-300 bg-stone-50 font-bold shadow-sm" :style="{ color: suitColors[card.suit] }">
-                <span>{{ card.rank }}</span><span class="pm-card-suit text-xl">{{ suitSymbols[card.suit] }}</span>
-              </span>
-            </div>
-            <span v-if="scoreRun21Hand(cards).locked" :class="scoreRun21Hand(cards).bust ? 'text-error' : 'text-amber-400'" class="text-sm font-semibold">{{ scoreRun21Hand(cards).bust ? 'Bust' : '21 · Locked' }}</span>
-            <UButton v-else :disabled="drawsLeft <= 0 || redrawsLeft <= 0" @click="hitCard(index)">HIT</UButton>
-          </div>
-        </div>
-        <p class="text-center" aria-live="polite">
-          <span class="block text-sm text-muted">Current score</span>
-          <strong class="text-5xl font-bold tabular-nums text-success">{{ blackjack.score }}</strong>
-          <span class="text-muted"> / 105</span>
-        </p>
-        <UButton block size="xl" icon="i-lucide-play" @click="commitSelection">PLAY</UButton>
-      </section>
-      <section v-else-if="!result" aria-labelledby="best-hand-cards" class="space-y-4">
-        <div v-if="sharedPool.length" class="space-y-2 rounded-xl border border-amber-400/60 p-3">
-          <h2 class="font-semibold text-amber-400">Shared card pool</h2>
-          <div class="grid grid-cols-4 gap-2 pt-3 [--card-width:min(100%,4.5rem)] sm:[--card-width:min(100%,6.5rem)]" data-card-style="classic">
-            <PokerCard v-for="(card, index) in sharedPool" :key="cardIdentity(card)" :card="card"
-              :custom-color="suitColors[card.suit]" :selected="selected.includes(playerHand.length + index)"
-              :disabled="selected.length === BEST_HAND_RULES.maxCards && !selected.includes(playerHand.length + index)"
-              @toggle="toggleCard(playerHand.length + index)" />
-          </div>
-        </div>
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="best-hand-cards" class="text-lg font-semibold">Your hand</h2>
-          <p v-if="!blackjack" class="text-sm text-muted" data-testid="best-hand-discards">{{ discardsLeft }} {{ discardsLeft === 1 ? 'discard' : 'discards' }} left</p>
-        </div>
-
-        <div role="group" aria-label="Sort cards" class="flex flex-wrap gap-2">
-          <UButton v-for="{ mode, label } in sortOptions" :key="mode" size="sm" color="neutral"
-            :variant="sortMode === mode ? 'solid' : 'outline'" :aria-pressed="sortMode === mode"
-            @click="sortMode = mode">{{ label }}</UButton>
-        </div>
-
-        <div class="grid grid-cols-5 justify-items-start gap-2 pt-3 [--card-width:min(100%,3.8rem)] sm:grid-cols-7 sm:[--card-width:min(100%,6.5rem)]"
-          data-card-style="classic" data-testid="best-hand-cards">
-          <PokerCard v-for="{ card, originalIndex } in displayedCards" :key="cardIdentity(card)"
-            :card="card" :custom-color="suitColors[card.suit]" :selected="selected.includes(originalIndex)"
-            variant="hand"
-            :disabled="selected.length === BEST_HAND_RULES.maxCards && !selected.includes(originalIndex)"
-            @toggle="toggleCard(originalIndex)" />
-        </div>
-
-        <p v-if="golf" aria-live="polite" aria-atomic="true" class="space-y-1" data-testid="best-hand-preview">
-          <span class="block text-sm font-medium text-muted">{{ selected.length === 5 ? 'Hand score' : 'Best available score' }}</span>
-          <strong class="block text-5xl leading-none font-bold text-success tabular-nums">{{ golf.score }}</strong>
-          <span class="block text-sm text-muted">{{ golf.total }} card points</span>
-        </p>
-
-        <div class="flex flex-wrap items-center gap-2">
-            <UButton :disabled="golf ? selected.length !== 5 : !preview" icon="i-lucide-play" @click="commitSelection">Play hand</UButton>
-            <UButton :disabled="Boolean(discardBlockReason)" variant="outline" color="neutral"
-              aria-describedby="best-hand-discard-help" icon="i-lucide-trash-2" @click="discardSelection">Discard</UButton>
-            <UButton v-if="selected.length" variant="ghost" color="neutral" @click="selected = []">Clear</UButton>
-        </div>
-        <p v-if="!blackjack" id="best-hand-discard-help" aria-live="polite" class="text-sm text-muted">
-          <span class="font-semibold text-default">Discard Pool: {{ selected.length ? `${selected.length}/${redrawsLeft}` : redrawsLeft }}</span>
-          <span v-if="lastDiscardCount && !selected.length" class="block">
-            Last discard replaced {{ lastDiscardCount }} {{ lastDiscardCount === 1 ? 'card' : 'cards' }}.
-          </span>
-          {{ discardBlockReason || `Discarding ${selected.length} will use ${selected.length} ${selected.length === 1 ? 'redraw' : 'redraws'}.` }}
-        </p>
-        <p v-if="!golf" aria-live="polite" class="min-h-6 text-sm text-muted" data-testid="best-hand-preview">
-          <template v-if="preview">
-            {{ preview.label }} · {{ preview.score }} points · {{ preview.cardPoints }} card points
-          </template>
-          <template v-else>Select cards to play or discard.</template>
-        </p>
-      </section>
-
-      <section v-else data-testid="best-hand-reveal" aria-labelledby="best-hand-result" class="space-y-4">
-        <div role="status">
-          <h2 id="best-hand-result" class="text-xl font-semibold">{{ roundMessage }}</h2>
-          <p v-if="result.replayOpeningPoker" class="text-sm text-muted">
-            Both decks are at the same position. Play another Poker hand in Round 1.
-          </p>
-          <p v-if="result.redrawRefill" class="text-sm text-muted">
-            You and the AI each gained {{ result.redrawRefill }} discards.
-          </p>
-          <p v-if="result.cardPointsBrokeTie" class="text-sm text-muted" data-testid="best-hand-round-tiebreak">
-            Card-point tiebreak · You {{ result.player.score.cardPoints }} · AI {{ result.opponent.score.cardPoints }}
-          </p>
-          <p v-if="match.outcome && match.playerWins === match.opponentWins" class="text-sm text-muted">
-            Match card points · You {{ match.playerCardPoints }} · AI {{ match.opponentCardPoints }}
-          </p>
-        </div>
-        <div v-if="match.game !== 'blackjack' && revealedPlays.some(({ play }) => play.cards.length > 1)"
-          role="group" aria-label="Sort revealed cards" class="flex flex-wrap gap-2">
-          <UButton v-for="{ mode, label } in sortOptions" :key="mode" size="sm" color="neutral"
-            :variant="resultSortMode === mode ? 'solid' : 'outline'" :aria-pressed="resultSortMode === mode"
-            @click="resultSortMode = mode">{{ label }}</UButton>
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <section v-for="{ label, play, won } in revealedPlays" :key="label" :aria-label="label + ' played'"
-            class="space-y-3 rounded-xl border p-4"
-            :class="won ? 'border-success bg-success/10' : 'border-default bg-elevated/30'">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <div class="flex flex-wrap items-baseline gap-2">
-                <h3 class="text-sm font-semibold">{{ label }}</h3>
-                <span v-if="won" class="text-xs font-medium text-success">Round winner</span>
-              </div>
-              <strong v-if="match.game !== 'high-card'" class="tabular-nums">{{ play.score.score }} points</strong>
-            </div>
-            <p class="text-sm text-muted">
-              {{ play.score.label }}<template v-if="match.game === 'poker'"> · {{ play.score.cardPoints }} card points</template>
-            </p>
-            <div v-if="play.run21Hands" class="space-y-2">
-              <div v-for="(cards, index) in play.run21Hands" :key="index" class="rounded-md border p-2"
-                :class="scoreRun21Hand(cards).bust ? 'border-red-500' : scoreRun21Hand(cards).locked ? 'border-amber-400' : 'border-default'">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <strong class="w-8 tabular-nums" :class="scoreRun21Hand(cards).bust ? 'text-error' : scoreRun21Hand(cards).locked ? 'text-amber-400' : ''">{{ scoreRun21Hand(cards).score }}</strong>
-                  <span v-for="card in cards" :key="cardIdentity(card)" class="rounded bg-stone-50 px-1.5 py-1 font-bold" :style="{ color: suitColors[card.suit] }">{{ cardLabel(card) }}</span>
-                </div>
-              </div>
-            </div>
-            <ul v-else class="flex flex-wrap gap-1.5" aria-label="Revealed cards">
-              <li v-for="{ card } in sortHandForDisplay(play.cards, resultSortMode)" :key="cardIdentity(card)"
-                class="flex h-14 w-10 flex-col items-center justify-center gap-1 rounded-md border border-stone-300 bg-stone-50 shadow-sm sm:h-16 sm:w-12"
-                :style="{ color: suitColors[card.suit] }">
-                <span class="sr-only">{{ card.rank }} of {{ card.suit }}</span>
-                <span aria-hidden="true" class="font-serif text-lg leading-none font-bold">{{ card.rank }}</span>
-                <span aria-hidden="true" class="pm-card-suit text-xl leading-none">{{ suitSymbols[card.suit] }}</span>
-              </li>
-            </ul>
-          </section>
-        </div>
-        <div v-if="match.game === 'poker' || match.game === 'golf'" data-testid="best-hand-ai-discards" class="text-sm text-muted">
-          <p v-if="!result.opponentDiscards.length">AI used no discards.</p>
-          <template v-else>
-            <p class="font-medium text-default">AI discards</p>
-            <ol class="list-decimal space-y-1 pl-5">
-              <li v-for="(cards, index) in result.opponentDiscards" :key="index">
-                <span v-for="card in cards" :key="cardIdentity(card)"
-                  class="me-1 inline-block rounded bg-stone-50 px-1.5 font-semibold"
-                  :style="{ color: suitColors[card.suit] }">{{ cardLabel(card) }}</span>
-              </li>
-            </ol>
-          </template>
-        </div>
+      <template v-if="match.result">
         <UButton v-if="match.outcome" icon="i-lucide-rotate-ccw" @click="startMatch">Rematch</UButton>
-        <UButton v-else-if="result.replayOpeningPoker" icon="i-lucide-arrow-right" @click="nextRound">Play another Poker hand</UButton>
+        <UButton v-else-if="match.result.replayOpeningPoker" icon="i-lucide-arrow-right" @click="nextRound">Play another Poker hand</UButton>
         <UButton v-else icon="i-lucide-arrow-right" @click="nextRound">Next round</UButton>
-      </section>
+      </template>
     </template>
   </UContainer>
 </template>
