@@ -182,6 +182,7 @@ function isContained(a: readonly number[], b: readonly number[]): boolean {
 function combinedOptions(
   options: readonly ScoringOption[],
   cards: readonly Card[],
+  maxCards = cards.length,
 ): ScoringOption[] {
   const candidates = options.filter((option) => option.category !== 'high_card'
     && option.category !== 'combination');
@@ -200,6 +201,7 @@ function combinedOptions(
         || isContained(b.scoringCardIndices, a.scoringCardIndices)) continue;
       const union = [...new Set([...a.scoringCardIndices, ...b.scoringCardIndices])]
         .sort((x, y) => x - y);
+      if (union.length > maxCards) continue;
       const overlap = union.length < a.scoringCardIndices.length + b.scoringCardIndices.length;
       // Swapping one card for another of the same rank can yield the same
       // formation on overlapping cards, such as two versions of 9–K.
@@ -233,8 +235,8 @@ function combinedOptions(
  * The hard limit of eight applies only to this early engine, not game design.
  * No perk is granted here; selection is enforced by resolveScoringOption.
  */
-export function listEligiblePokerHands(cards: readonly Card[], modifiers: Readonly<CardModifierMap> = {}): ScoringOption[] {
-  if (cards.length > 8) {
+export function listEligiblePokerHands(cards: readonly Card[], modifiers: Readonly<CardModifierMap> = {}, maxCards = cards.length): ScoringOption[] {
+  if (cards.length > 8 && (cards.length > 11 || maxCards > 5)) {
     throw new RangeError('This milestone supports up to eight committed cards.');
   }
   const validCards = cards.map((card) => cardSchema.parse(card));
@@ -246,6 +248,7 @@ export function listEligiblePokerHands(cards: readonly Card[], modifiers: Readon
   const options: ScoringOption[] = [];
   for (let mask = 1; mask < (1 << validCards.length); mask++) {
     const scoringCardIndices = validCards.flatMap((_, i) => mask & (1 << i) ? [i] : []);
+    if (scoringCardIndices.length > maxCards) continue;
     const subset = scoringCardIndices.map((i) => validCards[i]!);
     const hasWild = subset.some(card => ['wild_suit','wild_rank','wild_full'].includes(modifiers[card.suit + ':' + card.rank] ?? ''));
     const matches = hasWild
@@ -272,7 +275,7 @@ export function listEligiblePokerHands(cards: readonly Card[], modifiers: Readon
     }
   }
 
-  options.push(...combinedOptions(options, validCards));
+  options.push(...combinedOptions(options, validCards, maxCards));
   options.sort((a, b) =>
     categoryStrength(b) - categoryStrength(a)
     || Number(Boolean(b.components)) - Number(Boolean(a.components))
